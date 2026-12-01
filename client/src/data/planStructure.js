@@ -10,7 +10,7 @@ export const PLAN_CORE = [
   { rule: 'Fund Refund', value: 'Min $10 · Fund Balance only · Fee 20% · Gift not refundable' },
   {
     rule: 'Refer & Earn',
-    value: 'L1 5% · L2 2% · L3 1% of joining amount (3 upline levels)',
+    value: 'L1 5% · L2 1% · L3 0% of joining amount',
   },
   { rule: 'Company share', value: '0.8% of joining amount' },
 ];
@@ -20,8 +20,8 @@ export const PLAN_LEVELS = [];
 
 export const REFER_EARN_TABLE = [
   { order: 'L1 (direct sponsor)', rate: '5%' },
-  { order: 'L2', rate: '2%' },
-  { order: 'L3', rate: '1%' },
+  { order: 'L2', rate: '1%' },
+  { order: 'L3', rate: '0% (No payout)' },
 ];
 
 export const PLAN_DISCLAIMER =
@@ -31,7 +31,7 @@ export const PLAN_DISCLAIMER =
 export const PLAN_LEVEL_NOTE = 'Level Income (ROI-ka-ROI L1–L7) has been removed from the plan.';
 
 export const REFER_EARN_NOTE =
-  'Refer & Earn: on each join, L1 (sponsor) 5%, L2 2%, L3 1% of the joining amount. Company also receives 0.8%.';
+  'Refer & Earn: on each join, L1 (sponsor) 5%, L2 1%, L3 0% of the joining amount. Company also receives 0.8%.';
 
 export const RANK_REWARDS = [
   { rank: 1, target: '$5,000', reward: '150 USDT' },

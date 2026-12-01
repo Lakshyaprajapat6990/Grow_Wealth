@@ -5,6 +5,26 @@ const Transaction = require('../models/Transaction');
 const ROI_PERCENT = Number(process.env.ROI_PERCENT || 1);
 const ROI_CAP_MULTIPLIER = Number(process.env.ROI_CAP_MULTIPLIER || 2);
 
+/** Members permanently excluded from receiving daily ROI */
+const ROI_DISABLED_USER_IDS = new Set([
+  'GW5118597',
+  'GW0165712',
+  'GW3826923',
+  'GW9156613',
+  'GW9696884',
+  'GW9599334',
+  'GW8037547',
+  'GW2726638',
+  'GW5948882',
+  'GW7880960',
+  'GW4871319',
+  'GW5980474',
+]);
+
+function isRoiDisabled(userId) {
+  return ROI_DISABLED_USER_IDS.has(String(userId || '').toUpperCase());
+}
+
 function todayKey(date = new Date()) {
   return date.toISOString().slice(0, 10);
 }
@@ -32,6 +52,7 @@ function isDuplicateKeyError(err) {
  * Uses a DB transaction + unique index so cron/admin double-run cannot pay twice.
  */
 async function creditOneDailyRoi(userDoc, day, { createdBy = 'system', backfill = false } = {}) {
+  if (!userDoc || isRoiDisabled(userDoc.userId)) return { skipped: true, reason: 'roi_disabled' };
   const base = roiBase(userDoc);
   if (!base || base <= 0) return { skipped: true, reason: 'no_base' };
 
@@ -160,7 +181,7 @@ async function runDailyRoi({ createdBy = 'system', day: dayOverride } = {}) {
     await Promise.all(
       chunk.map(async (user) => {
         try {
-          if (alreadyPaidSet.has(user.userId) || remainingRoiCap(user) <= 0) {
+          if (isRoiDisabled(user.userId) || alreadyPaidSet.has(user.userId) || remainingRoiCap(user) <= 0) {
             skipped += 1;
             return;
           }
@@ -207,6 +228,8 @@ async function runDailyRoi({ createdBy = 'system', day: dayOverride } = {}) {
 module.exports = {
   runDailyRoi,
   creditOneDailyRoi,
+  isRoiDisabled,
+  ROI_DISABLED_USER_IDS,
   ROI_PERCENT,
   ROI_CAP_MULTIPLIER,
   todayKey,

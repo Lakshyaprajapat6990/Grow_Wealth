@@ -6,7 +6,7 @@ import './Landing.css';
 const faqs = [
   {
     q: 'What is Grow Wealth?',
-    a: 'Grow Wealth is a crypto staking & referral platform on USDT BEP-20. Stake from $10 (up to $50,000), earn Monthly Salary from team business, 1% daily ROI (capped at 2× investment), Refer & Earn on joins (L1 5% · L2 2% · L3 1%), and withdraw with a 10% fee (24–48h process).',
+    a: 'Grow Wealth is a crypto staking & referral platform on USDT BEP-20. Stake from $10 (up to $50,000), earn Monthly Salary from team business, 1% daily ROI (capped at 2× investment), Refer & Earn on joins (L1 5% · L2 1%), and withdraw with a 10% fee (24–48h process).',
   },
   {
     q: 'What is the Salary Plan?',
@@ -14,7 +14,7 @@ const faqs = [
   },
   {
     q: 'How do I activate my account?',
-    a: 'Register with your BEP-20 wallet and deposit at least $10 USDT. Joining activates automatically after your deposit is credited. Your sponsor (L1) earns 5%, their sponsor (L2) 2%, and L3 earns 1% of your joining amount.',
+    a: 'Register with your BEP-20 wallet and deposit at least $10 USDT. Joining activates automatically after your deposit is credited. Your sponsor (L1) earns 5% and their sponsor (L2) earns 1% of your joining amount.',
   },
   {
     q: 'What is the ROI?',
@@ -139,7 +139,7 @@ export default function Landing() {
               <strong>Salary Plan</strong> — team business pays daily installments ($3k → $6/day · $5k → $9/day · $7k →
               $15/day · $10k → $20/day · $15k → $25/day · $20k+ → $33.33/day). Stake from{' '}
               <strong>$10</strong> (max $50,000) · <strong>1% daily ROI</strong> (2× cap) ·{' '}
-              <strong>Refer & Earn</strong> (L1 5% · L2 2% · L3 1%). Manual compound · WD min $10 · 10% fee · 24–48h.
+              <strong>Refer & Earn</strong> (L1 5% · L2 1%). Manual compound · WD min $10 · 10% fee · 24–48h.
             </p>
             <div className="lp-hero-actions">
               <Link to="/register" className="btn btn-primary lp-btn-lg">

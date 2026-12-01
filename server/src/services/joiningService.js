@@ -6,9 +6,9 @@ const { checkAndUnlockLeaderIncentive } = require('./leaderIncentiveService');
 
 const JOINING_AMOUNT = Number(process.env.JOINING_AMOUNT || 1);
 
-/** L1 / L2 / L3 % of joining amount (upline chain). */
-const REFER_LEVEL_RATES = [5, 2, 1];
-/** Kept for API/UI compatibility — means L1/L2/L3 rates. */
+/** L1 / L2 % of joining amount (upline chain). Level 3 disabled (0%). */
+const REFER_LEVEL_RATES = [5, 1];
+/** Kept for API/UI compatibility — means L1/L2 rates. */
 const REFER_EARN_RATES = REFER_LEVEL_RATES;
 
 const COMPANY_REFERRAL_PERCENT = Number(process.env.COMPANY_REFERRAL_PERCENT || 0.8);
@@ -85,7 +85,7 @@ async function creditCompanyReferralShare(fromUserId, baseAmount) {
 }
 
 /**
- * Walk 3 uplines: L1=5%, L2=2%, L3=1% of joining/investment amount.
+ * Walk 2 uplines: L1=5%, L2=1% of joining/investment amount (no L3 payout).
  * Also credits company 0.8%.
  */
 async function creditReferEarnChain(fromUserId, baseAmount) {
