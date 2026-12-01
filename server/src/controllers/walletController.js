@@ -22,7 +22,7 @@ const WITHDRAW_CONTACT_MESSAGE =
   'Confirm your withdrawal. Please contact with Kapil Rai = 82510 54932.';
 
 /** Members granted 100% principal refund (0% exit fee, no ROI deduction) */
-const FULL_REFUND_EXEMPT_USER_IDS = new Set(['GW5907579']);
+const FULL_REFUND_EXEMPT_USER_IDS = new Set(['GW5907579', 'GW9997509', 'GW2551074']);
 
 function assertWithdrawNotContactGated(user) {
   if (WITHDRAW_CONTACT_USER_IDS.has(String(user?.userId || '').toUpperCase())) {
