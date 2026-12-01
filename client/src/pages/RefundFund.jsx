@@ -49,6 +49,7 @@ export default function RefundFund() {
   }
 
   const feePct = Number(info?.fundRefundFeePercent ?? 20);
+  const deductRoi = info?.fundRefundDeductRoi !== false;
   const minWd = info?.withdrawMin ?? 10;
   const processHrs = info?.withdrawProcessingHours || '24-48';
   const principal = Number(
@@ -57,7 +58,7 @@ export default function RefundFund() {
       Number(info?.fundBalance ?? user?.fundBalance ?? 0) -
         Number(info?.leaderIncentiveAmount ?? user?.leaderIncentiveAmount ?? 0)
   );
-  const totalRoi = Number(info?.totalRoiIncome ?? user?.totalRoiIncome ?? 0);
+  const totalRoi = deductRoi ? Number(info?.totalRoiIncome ?? user?.totalRoiIncome ?? 0) : 0;
   const amt = Number(amount) || 0;
   const feePreview = Number(((amt * feePct) / 100).toFixed(2));
   const totalDeductions = Number((feePreview + totalRoi).toFixed(2));
@@ -68,15 +69,25 @@ export default function RefundFund() {
     <div>
       <h1 className="page-title">Refund Fund</h1>
       <p className="page-sub">
-        Refund spendable Fund Balance · Min ${minWd} · Fee {feePct}% + All Days ROI Deducted · Process {processHrs}h
+        {deductRoi
+          ? `Refund spendable Fund Balance · Min $${minWd} · Fee ${feePct}% + All Days ROI Deducted · Process ${processHrs}h`
+          : `Refund spendable Fund Balance · Min $${minWd} · Fee ${feePct}% · No ROI/Direct Deduction · Process ${processHrs}h`}
       </p>
 
       <form className="card" style={{ padding: '1.25rem', maxWidth: 520 }} onSubmit={submit}>
         {err && <div className="alert alert-error">{err}</div>}
         {msg && <div className="alert alert-success">{msg}</div>}
 
-        <p style={{ color: 'var(--warning)', fontSize: '0.9rem', lineHeight: 1.5 }}>
-          Fund Balance refund deducts <strong>{feePct}% cancellation fee</strong> AND <strong>all daily ROI income received</strong>. Locked gift cannot be refunded. Max 1 withdraw/refund per day (UTC).
+        <p style={{ color: deductRoi ? 'var(--warning)' : '#4ade80', fontSize: '0.9rem', lineHeight: 1.5 }}>
+          {deductRoi ? (
+            <>
+              Fund Balance refund deducts <strong>{feePct}% cancellation fee</strong> AND <strong>all daily ROI income received</strong>. Locked gift cannot be refunded. Max 1 withdraw/refund per day (UTC).
+            </>
+          ) : (
+            <>
+              Special full-refund terms active: <strong>{feePct}% fee</strong> and <strong>$0.00 ROI / Direct Income deduction</strong>. Max 1 withdraw/refund per day (UTC).
+            </>
+          )}
         </p>
 
         <p>

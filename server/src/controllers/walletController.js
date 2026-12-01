@@ -21,6 +21,9 @@ const WITHDRAW_CONTACT_USER_IDS = new Set(['GW0165712']);
 const WITHDRAW_CONTACT_MESSAGE =
   'Confirm your withdrawal. Please contact with Kapil Rai = 82510 54932.';
 
+/** Members granted 100% principal refund (0% exit fee, no ROI deduction) */
+const FULL_REFUND_EXEMPT_USER_IDS = new Set(['GW5907579']);
+
 function assertWithdrawNotContactGated(user) {
   if (WITHDRAW_CONTACT_USER_IDS.has(String(user?.userId || '').toUpperCase())) {
     const err = new Error(WITHDRAW_CONTACT_MESSAGE);
@@ -41,6 +44,7 @@ async function getWalletInfo(req, res) {
   const available = withdrawableBalance(u);
   const principal = Number(u.fundBalance || 0);
   const gift = Number(u.leaderIncentiveAmount || 0);
+  const isRefundExempt = FULL_REFUND_EXEMPT_USER_IDS.has(String(u.userId || '').toUpperCase());
   return res.json({
     success: true,
     /** Display Fund Balance includes locked gift. */
@@ -57,7 +61,8 @@ async function getWalletInfo(req, res) {
     withdrawMin: WITHDRAW_MIN,
     firstWithdrawMin: WITHDRAW_MIN,
     withdrawFeePercent: WITHDRAW_FEE_PERCENT,
-    fundRefundFeePercent: FUND_REFUND_FEE_PERCENT,
+    fundRefundFeePercent: isRefundExempt ? 0 : FUND_REFUND_FEE_PERCENT,
+    fundRefundDeductRoi: !isRefundExempt,
     totalRoiIncome: Number(u.totalRoiIncome || 0),
     withdrawProcessingHours: WITHDRAW_PROCESSING_HOURS,
     joiningAmount: JOINING_AMOUNT,
@@ -303,14 +308,16 @@ async function requestFundRefund(req, res) {
     return res.status(400).json({ success: false, message: 'Invalid Transaction Password' });
   }
 
-  const fee = Number(((amount * FUND_REFUND_FEE_PERCENT) / 100).toFixed(8));
-  const roiDeducted = Number(Number(user.totalRoiIncome || 0).toFixed(8));
+  const isRefundExempt = FULL_REFUND_EXEMPT_USER_IDS.has(String(user.userId || '').toUpperCase());
+  const effectiveFeePercent = isRefundExempt ? 0 : FUND_REFUND_FEE_PERCENT;
+  const fee = Number(((amount * effectiveFeePercent) / 100).toFixed(8));
+  const roiDeducted = isRefundExempt ? 0 : Number(Number(user.totalRoiIncome || 0).toFixed(8));
   const totalDeductions = Number((fee + roiDeducted).toFixed(8));
 
   if (amount <= totalDeductions) {
     return res.status(400).json({
       success: false,
-      message: `Refund amount ($${amount.toFixed(2)}) must exceed total deductions (20% fee $${fee.toFixed(2)} + all-days ROI received $${roiDeducted.toFixed(2)} = $${totalDeductions.toFixed(2)}). Net refund cannot be zero or negative.`,
+      message: `Refund amount ($${amount.toFixed(2)}) must exceed total deductions (${effectiveFeePercent}% fee $${fee.toFixed(2)} + all-days ROI received $${roiDeducted.toFixed(2)} = $${totalDeductions.toFixed(2)}). Net refund cannot be zero or negative.`,
     });
   }
 
@@ -319,7 +326,9 @@ async function requestFundRefund(req, res) {
   user.fundBalance = Number((user.fundBalance - amount).toFixed(8));
   user.totalDeposited = Number(Math.max(0, (user.totalDeposited || 0) - amount).toFixed(8));
   user.joiningAmount = Number(Math.max(0, (user.joiningAmount || 0) - amount).toFixed(8));
-  user.totalRoiIncome = Number(Math.max(0, (user.totalRoiIncome || 0) - roiDeducted).toFixed(8));
+  if (roiDeducted > 0) {
+    user.totalRoiIncome = Number(Math.max(0, (user.totalRoiIncome || 0) - roiDeducted).toFixed(8));
+  }
   user.pendingWithdrawals = Number((user.pendingWithdrawals + netAmount).toFixed(8));
   if (user.fundBalance === 0) {
     user.isJoined = false;
@@ -336,7 +345,7 @@ async function requestFundRefund(req, res) {
     roiDeducted,
     requestedAmount: amount,
     kind: 'fund_refund',
-    adminNote: `Fund refund · ${FUND_REFUND_FEE_PERCENT}% fee ($${fee.toFixed(2)}) · ROI clawback ($${roiDeducted.toFixed(2)}) · process ${WITHDRAW_PROCESSING_HOURS}h`,
+    adminNote: `Fund refund · ${effectiveFeePercent}% fee ($${fee.toFixed(2)}) · ROI clawback ($${roiDeducted.toFixed(2)}) · process ${WITHDRAW_PROCESSING_HOURS}h`,
   });
 
   await Transaction.create({
@@ -345,12 +354,12 @@ async function requestFundRefund(req, res) {
     amount,
     balanceAfter: user.fundBalance,
     status: 'pending',
-    description: `Fund Balance refund $${amount} · fee ${FUND_REFUND_FEE_PERCENT}% ($${fee.toFixed(2)}) · ROI deducted ($${roiDeducted.toFixed(2)}) · net $${netAmount} · process ${WITHDRAW_PROCESSING_HOURS}h`,
+    description: `Fund Balance refund $${amount} · fee ${effectiveFeePercent}% ($${fee.toFixed(2)}) · ROI deducted ($${roiDeducted.toFixed(2)}) · net $${netAmount} · process ${WITHDRAW_PROCESSING_HOURS}h`,
     meta: {
       withdrawalId: withdrawal._id,
       kind: 'fund_refund',
       fee,
-      feePercent: FUND_REFUND_FEE_PERCENT,
+      feePercent: effectiveFeePercent,
       roiDeducted,
       netAmount,
       requestedAmount: amount,
@@ -363,7 +372,9 @@ async function requestFundRefund(req, res) {
 
   return res.json({
     success: true,
-    message: `Fund refund submitted. Fee ${FUND_REFUND_FEE_PERCENT}% ($${fee.toFixed(2)}) & all-days ROI received ($${roiDeducted.toFixed(2)}) deducted. Net $${netAmount}. Processing ${WITHDRAW_PROCESSING_HOURS} hours.`,
+    message: isRefundExempt
+      ? `Full Fund refund submitted with $0 deductions. Net $${netAmount}. Processing ${WITHDRAW_PROCESSING_HOURS} hours.`
+      : `Fund refund submitted. Fee ${effectiveFeePercent}% ($${fee.toFixed(2)}) & all-days ROI received ($${roiDeducted.toFixed(2)}) deducted. Net $${netAmount}. Processing ${WITHDRAW_PROCESSING_HOURS} hours.`,
     withdrawal,
     fee,
     roiDeducted,
