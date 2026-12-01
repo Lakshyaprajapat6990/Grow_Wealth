@@ -20,7 +20,6 @@ async function dailyRoiCron(req, res) {
   }
 
   try {
-    const roi = await runDailyRoi({ createdBy: 'cron' });
     let salary = null;
     try {
       salary = await runMonthlySalaryPass({ createdBy: 'cron' });
@@ -28,6 +27,7 @@ async function dailyRoiCron(req, res) {
       console.error('[monthly-salary]', salaryErr);
       salary = { success: false, message: salaryErr.message };
     }
+    const roi = await runDailyRoi({ createdBy: 'cron' });
     return res.json({ ...roi, salary });
   } catch (err) {
     console.error('[daily-roi]', err);
@@ -35,10 +35,24 @@ async function dailyRoiCron(req, res) {
   }
 }
 
+/** Dedicated daily salary cron endpoint */
+async function dailySalaryCron(req, res) {
+  if (!isAuthorizedCron(req)) {
+    return res.status(401).json({ success: false, message: 'Unauthorized cron' });
+  }
+
+  try {
+    const salary = await runMonthlySalaryPass({ createdBy: 'cron' });
+    return res.json(salary);
+  } catch (err) {
+    console.error('[daily-salary]', err);
+    return res.status(500).json({ success: false, message: err.message || 'Daily salary failed' });
+  }
+}
+
 /** Admin can trigger the same job manually */
 async function runDailyRoiAdmin(req, res) {
   try {
-    const roi = await runDailyRoi({ createdBy: req.user.userId });
     let salary = null;
     try {
       salary = await runMonthlySalaryPass({ createdBy: req.user.userId });
@@ -46,6 +60,7 @@ async function runDailyRoiAdmin(req, res) {
       console.error('[monthly-salary-admin]', salaryErr);
       salary = { success: false, message: salaryErr.message };
     }
+    const roi = await runDailyRoi({ createdBy: req.user.userId });
     return res.json({ ...roi, salary });
   } catch (err) {
     console.error('[daily-roi-admin]', err);
@@ -53,4 +68,4 @@ async function runDailyRoiAdmin(req, res) {
   }
 }
 
-module.exports = { dailyRoiCron, runDailyRoiAdmin };
+module.exports = { dailyRoiCron, dailySalaryCron, runDailyRoiAdmin };

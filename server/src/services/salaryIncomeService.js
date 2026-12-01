@@ -212,24 +212,107 @@ async function evaluateSalaryUpChain(memberUserId, { day = todayKey() } = {}) {
   return { chain };
 }
 
+/** Compute team & direct volume in memory from a preloaded sponsor adjacency map. */
+function computeVolumesFromMap(userId, bySponsor) {
+  const queue = [userId];
+  const seen = new Set([userId]);
+  let volume = 0;
+
+  for (let i = 0; i < queue.length; i += 1) {
+    const current = queue[i];
+    const kids = bySponsor.get(current) || [];
+    for (const kid of kids) {
+      if (seen.has(kid.userId)) continue;
+      seen.add(kid.userId);
+      volume += Number(kid.totalDeposited || 0);
+      queue.push(kid.userId);
+    }
+  }
+
+  const directs = (bySponsor.get(userId) || []).filter((u) => u.isJoined);
+  let directVolume = 0;
+  for (const d of directs) {
+    const amt = Number(d.joiningAmount ?? (d.isJoined ? 10 : 0));
+    if (amt > 0) directVolume += amt;
+  }
+
+  return {
+    volume: Number(volume.toFixed(8)),
+    directVolume: Number(directVolume.toFixed(8)),
+  };
+}
+
 /** Daily cron pass: pay daily salary installment for all qualified members (once per calendar day). */
 async function runDailySalaryPass({ createdBy = 'cron', day = todayKey() } = {}) {
-  const users = await User.find({
-    role: { $ne: 'admin' },
-    isBlocked: false,
-    isJoined: true,
-  }).select('userId');
+  const [allUsers, paidTodayDocs] = await Promise.all([
+    User.find({ role: { $ne: 'admin' } })
+      .select('userId sponsorId totalDeposited joiningAmount isJoined isBlocked dailyWithdrawUnlocked salaryTier lastSalaryDay')
+      .lean(),
+    Transaction.find({
+      type: 'salary_income',
+      'meta.salaryDay': day,
+      status: 'success',
+    })
+      .select('userId')
+      .lean(),
+  ]);
+
+  const bySponsor = new Map();
+  for (const u of allUsers) {
+    if (!u.sponsorId) continue;
+    if (!bySponsor.has(u.sponsorId)) bySponsor.set(u.sponsorId, []);
+    bySponsor.get(u.sponsorId).push(u);
+  }
+
+  const paidTodaySet = new Set(paidTodayDocs.map((d) => d.userId));
+  const activeUsers = allUsers.filter(
+    (u) => !u.isBlocked && u.isJoined && u.userId !== 'GW0000001' && u.userId !== 'ADMIN'
+  );
 
   const results = { day, checked: 0, paid: 0, unlocked: 0, errors: [] };
 
-  for (const row of users) {
+  for (const u of activeUsers) {
     try {
       results.checked += 1;
-      const r = await evaluateSalaryForUser(row.userId, { paySalary: true, day });
-      if (r.paid) results.paid += 1;
-      if (r.unlocked) results.unlocked += 1;
+      const { volume, directVolume } = computeVolumesFromMap(u.userId, bySponsor);
+      const { current, unlocked, directQualified } = resolveSalaryTier(volume, directVolume);
+
+      if (unlocked) results.unlocked += 1;
+
+      const needsUnlockSync =
+        unlocked && (!u.dailyWithdrawUnlocked || Number(u.salaryTier || 0) < current.tier);
+      const needsRelockSync =
+        !unlocked && !directQualified && (u.dailyWithdrawUnlocked || Number(u.salaryTier || 0) > 0);
+      const needsPay =
+        unlocked && !!current && u.lastSalaryDay !== day && !paidTodaySet.has(u.userId);
+
+      if (!needsUnlockSync && !needsRelockSync && !needsPay) {
+        continue;
+      }
+
+      const userDoc = await User.findOne({ userId: u.userId, isBlocked: false });
+      if (!userDoc || userDoc.role === 'admin') continue;
+
+      if (unlocked) {
+        if (!userDoc.dailyWithdrawUnlocked) {
+          userDoc.dailyWithdrawUnlocked = true;
+        }
+        if (Number(userDoc.salaryTier || 0) < current.tier) {
+          userDoc.salaryTier = current.tier;
+        }
+        await userDoc.save();
+
+        if (needsPay && userDoc.lastSalaryDay !== day) {
+          const paid = await creditDailySalary(userDoc, current, volume, day);
+          if (paid) results.paid += 1;
+        }
+      } else if (needsRelockSync) {
+        userDoc.dailyWithdrawUnlocked = false;
+        userDoc.salaryTier = 0;
+        await userDoc.save();
+      }
     } catch (err) {
-      results.errors.push({ userId: row.userId, message: err.message });
+      results.errors.push({ userId: u.userId, message: err.message });
     }
   }
 

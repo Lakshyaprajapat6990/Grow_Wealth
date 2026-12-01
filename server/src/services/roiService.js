@@ -131,9 +131,21 @@ async function creditOneDailyRoi(userDoc, day, { createdBy = 'system', backfill 
  */
 async function runDailyRoi({ createdBy = 'system', day: dayOverride } = {}) {
   const day = dayOverride || todayKey();
-  const users = await User.find({ role: { $ne: 'admin' }, isJoined: true, isBlocked: false }).sort({
-    createdAt: 1,
-  });
+  const [users, existingRoi] = await Promise.all([
+    User.find({ role: { $ne: 'admin' }, isJoined: true, isBlocked: false }).sort({
+      createdAt: 1,
+    }),
+    Transaction.find({
+      type: 'roi',
+      status: 'success',
+      'meta.roiDay': day,
+      'meta.autoDaily': true,
+    })
+      .select('userId')
+      .lean(),
+  ]);
+
+  const alreadyPaidSet = new Set(existingRoi.map((t) => t.userId));
 
   let credited = 0;
   let skipped = 0;
@@ -142,12 +154,16 @@ async function runDailyRoi({ createdBy = 'system', day: dayOverride } = {}) {
   const details = [];
   const errors = [];
 
-  const CONCURRENCY = 5;
+  const CONCURRENCY = 10;
   for (let i = 0; i < users.length; i += CONCURRENCY) {
     const chunk = users.slice(i, i + CONCURRENCY);
     await Promise.all(
       chunk.map(async (user) => {
         try {
+          if (alreadyPaidSet.has(user.userId) || remainingRoiCap(user) <= 0) {
+            skipped += 1;
+            return;
+          }
           const joinedDateStr = (user.joinedAt || user.createdAt || new Date()).toISOString().slice(0, 10);
           if (joinedDateStr > day) {
             skipped += 1;
