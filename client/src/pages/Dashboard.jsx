@@ -23,7 +23,7 @@ export default function Dashboard() {
 
         if (sum?.salaryPopupEligible) {
           const dismissed = sessionStorage.getItem(`gw_sal_popup_${user?.userId}`);
-          if (!dismissed) {
+          if (!sum?.salaryPopupDismissed || !dismissed) {
             setShowSalaryModal(true);
             return;
           }
@@ -553,7 +553,7 @@ export default function Dashboard() {
                 maxWidth: 480,
               }}
             >
-              In recognition of your outstanding leadership, dedication, and dedication in successfully completing
+              In recognition of your outstanding leadership, dedication, and commitment in successfully completing
               both milestones to unlock the <strong>Grow Wealth Daily Salary Program</strong> and <strong>Daily Withdrawals</strong>.
             </p>
 
