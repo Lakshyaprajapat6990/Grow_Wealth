@@ -129,9 +129,60 @@ async function creditMonthlySalary(user, tierCfg, teamVolume, period) {
   return creditDailySalary(user, tierCfg, teamVolume);
 }
 
+/** Sync unlock / upgrade / relock state on a user document and return whether it changed. */
+function syncUserSalaryState(user, { current, unlocked, directQualified, day }) {
+  let dirty = false;
+
+  if (unlocked && current) {
+    const prevTier = Number(user.salaryTier || 0);
+    const wasUnlocked = !!user.dailyWithdrawUnlocked && prevTier > 0;
+
+    if (!wasUnlocked) {
+      user.dailyWithdrawUnlocked = true;
+      user.salaryTier = current.tier;
+      user.salaryUnlockedDay = day;
+      user.salaryTierUpgradedDay = null;
+      user.salaryPreviousTier = 0;
+      dirty = true;
+    } else if (prevTier < current.tier) {
+      if (user.salaryTierUpgradedDay !== day) {
+        user.salaryPreviousTier = prevTier;
+        user.salaryTierUpgradedDay = day;
+      }
+      user.salaryTier = current.tier;
+      dirty = true;
+    } else if (!user.dailyWithdrawUnlocked) {
+      user.dailyWithdrawUnlocked = true;
+      dirty = true;
+    }
+  } else if (!directQualified && (user.dailyWithdrawUnlocked || Number(user.salaryTier || 0) > 0)) {
+    user.dailyWithdrawUnlocked = false;
+    user.salaryTier = 0;
+    user.salaryUnlockedDay = null;
+    user.salaryTierUpgradedDay = null;
+    user.salaryPreviousTier = 0;
+    dirty = true;
+  }
+
+  return dirty;
+}
+
+/** Resolve which tier (if any) can be paid on `day`: new unlocks or tier upgrades start the next day. */
+function selectPayableTierForDay(user, current, day) {
+  if (!current) return null;
+  if (user.lastSalaryDay === day) return null;
+  if (user.salaryUnlockedDay === day) return null;
+
+  if (user.salaryTierUpgradedDay === day && Number(user.salaryPreviousTier || 0) > 0) {
+    return SALARY_PLAN.find((t) => t.tier === Number(user.salaryPreviousTier)) || null;
+  }
+
+  return current;
+}
+
 /**
  * Unlock daily WD if both team business and direct referral business qualify;
- * credit today's daily salary installment if due.
+ * credit today's daily salary installment if due (new unlocks/upgrades start the next day).
  */
 async function evaluateSalaryForUser(userId, { paySalary = true, day = todayKey() } = {}) {
   if (!userId || userId === 'GW0000001' || userId === 'ADMIN') {
@@ -147,27 +198,15 @@ async function evaluateSalaryForUser(userId, { paySalary = true, day = todayKey(
   const { volume: directVolume, directCount } = await getDirectVolume(userId);
   const { current, next, unlocked, directQualified, directRemaining } = resolveSalaryTier(volume, directVolume);
 
-  if (unlocked) {
-    if (!user.dailyWithdrawUnlocked) {
-      user.dailyWithdrawUnlocked = true;
-    }
-    if (Number(user.salaryTier || 0) < current.tier) {
-      user.salaryTier = current.tier;
-    }
+  if (syncUserSalaryState(user, { current, unlocked, directQualified, day })) {
     await user.save();
-  } else {
-    // If not direct qualified ($500), salary is locked and daily withdraw is locked
-    if ((user.dailyWithdrawUnlocked || user.salaryTier > 0) && !directQualified) {
-      user.dailyWithdrawUnlocked = false;
-      user.salaryTier = 0;
-      await user.save();
-    }
   }
 
   let paid = null;
   if (paySalary && unlocked && current) {
-    if (user.lastSalaryDay !== day) {
-      paid = await creditDailySalary(user, current, volume, day);
+    const payableTier = selectPayableTierForDay(user, current, day);
+    if (payableTier) {
+      paid = await creditDailySalary(user, payableTier, volume, day);
     }
   }
 
@@ -185,6 +224,8 @@ async function evaluateSalaryForUser(userId, { paySalary = true, day = todayKey(
     salaryTier: unlocked ? (user.salaryTier || current?.tier || 0) : 0,
     dailyWithdrawUnlocked: !!user.dailyWithdrawUnlocked,
     unlocked,
+    startsTomorrow:
+      unlocked && (user.salaryUnlockedDay === day || user.salaryTierUpgradedDay === day),
     salaryPopupEligible,
     salaryPopupDismissed: !!user.salaryPopupDismissed,
     current,
@@ -192,7 +233,7 @@ async function evaluateSalaryForUser(userId, { paySalary = true, day = todayKey(
   };
 }
 
-/** After a deposit/join, re-check all uplines for salary unlock (pay today if qualified). */
+/** After a deposit/join, re-check all uplines for salary unlock (daily payouts start the next day). */
 async function evaluateSalaryUpChain(memberUserId, { day = todayKey() } = {}) {
   const member = await User.findOne({ userId: memberUserId }).select('sponsorId');
   if (!member?.sponsorId) return { chain: [] };
@@ -203,7 +244,7 @@ async function evaluateSalaryUpChain(memberUserId, { day = todayKey() } = {}) {
 
   while (sid && sid !== 'GW0000001' && sid !== 'ADMIN' && !seen.has(sid)) {
     seen.add(sid);
-    const result = await evaluateSalaryForUser(sid, { paySalary: true, day });
+    const result = await evaluateSalaryForUser(sid, { paySalary: false, day });
     chain.push({ userId: sid, ...result });
     const up = await User.findOne({ userId: sid }).select('sponsorId');
     sid = up?.sponsorId || null;
@@ -246,7 +287,9 @@ function computeVolumesFromMap(userId, bySponsor) {
 async function runDailySalaryPass({ createdBy = 'cron', day = todayKey() } = {}) {
   const [allUsers, paidTodayDocs] = await Promise.all([
     User.find({ role: { $ne: 'admin' } })
-      .select('userId sponsorId totalDeposited joiningAmount isJoined isBlocked dailyWithdrawUnlocked salaryTier lastSalaryDay')
+      .select(
+        'userId sponsorId totalDeposited joiningAmount isJoined isBlocked dailyWithdrawUnlocked salaryTier lastSalaryDay salaryUnlockedDay salaryTierUpgradedDay salaryPreviousTier'
+      )
       .lean(),
     Transaction.find({
       type: 'salary_income',
@@ -283,33 +326,31 @@ async function runDailySalaryPass({ createdBy = 'cron', day = todayKey() } = {})
         unlocked && (!u.dailyWithdrawUnlocked || Number(u.salaryTier || 0) < current.tier);
       const needsRelockSync =
         !unlocked && !directQualified && (u.dailyWithdrawUnlocked || Number(u.salaryTier || 0) > 0);
-      const needsPay =
-        unlocked && !!current && u.lastSalaryDay !== day && !paidTodaySet.has(u.userId);
+      const preSimulatedUser = { ...u };
+      if (needsUnlockSync || needsRelockSync) {
+        syncUserSalaryState(preSimulatedUser, { current, unlocked, directQualified, day });
+      }
+      const payableTier = unlocked && !paidTodaySet.has(u.userId)
+        ? selectPayableTierForDay(preSimulatedUser, current, day)
+        : null;
 
-      if (!needsUnlockSync && !needsRelockSync && !needsPay) {
+      if (!needsUnlockSync && !needsRelockSync && !payableTier) {
         continue;
       }
 
       const userDoc = await User.findOne({ userId: u.userId, isBlocked: false });
       if (!userDoc || userDoc.role === 'admin') continue;
 
-      if (unlocked) {
-        if (!userDoc.dailyWithdrawUnlocked) {
-          userDoc.dailyWithdrawUnlocked = true;
-        }
-        if (Number(userDoc.salaryTier || 0) < current.tier) {
-          userDoc.salaryTier = current.tier;
-        }
+      if (syncUserSalaryState(userDoc, { current, unlocked, directQualified, day })) {
         await userDoc.save();
+      }
 
-        if (needsPay && userDoc.lastSalaryDay !== day) {
-          const paid = await creditDailySalary(userDoc, current, volume, day);
+      if (unlocked && !paidTodaySet.has(u.userId)) {
+        const finalTier = selectPayableTierForDay(userDoc, current, day);
+        if (finalTier) {
+          const paid = await creditDailySalary(userDoc, finalTier, volume, day);
           if (paid) results.paid += 1;
         }
-      } else if (needsRelockSync) {
-        userDoc.dailyWithdrawUnlocked = false;
-        userDoc.salaryTier = 0;
-        await userDoc.save();
       }
     } catch (err) {
       results.errors.push({ userId: u.userId, message: err.message });
@@ -369,6 +410,9 @@ async function getSalaryStatus(userId) {
     currentPeriod: period,
     paidToday,
     paidThisMonth: paidToday, // compatibility
+    startsTomorrow: unlocked && (user.salaryUnlockedDay === day || user.salaryTierUpgradedDay === day),
+    salaryUnlockedDay: user.salaryUnlockedDay || null,
+    salaryTierUpgradedDay: user.salaryTierUpgradedDay || null,
     dailyWithdrawUnlocked: !!user.dailyWithdrawUnlocked,
     currentTier: current,
     nextTier: next,
@@ -386,6 +430,8 @@ module.exports = {
   currentPeriodKey,
   getDirectVolume,
   resolveSalaryTier,
+  syncUserSalaryState,
+  selectPayableTierForDay,
   creditDailySalary,
   creditMonthlySalary,
   evaluateSalaryForUser,

@@ -70,7 +70,19 @@ export default function SalaryIncome() {
             color: '#4ade80',
           }}
         >
-          🎉 <strong>Salary & Daily Withdrawals Active!</strong> You have achieved both <strong>$3,000+ Downline Business</strong> and <strong>$500+ Direct Referral Business</strong>. Daily salary installment is credited every day.
+          {status?.startsTomorrow ? (
+            <>
+              🎉 <strong>New Salary Tier Unlocked Today!</strong> You have qualified for{' '}
+              <strong>Tier {status.salaryTier} (${Number(status.dailyAmount || 0).toFixed(2)}/day)</strong> and{' '}
+              <strong>24/7 Daily Withdrawals</strong>. Daily salary distribution at this rate starts{' '}
+              <strong>tomorrow</strong>.
+            </>
+          ) : (
+            <>
+              🎉 <strong>Salary & Daily Withdrawals Active!</strong> You have achieved both{' '}
+              <strong>$3,000+ Downline Business</strong> and <strong>$500+ Direct Referral Business</strong>. Daily salary installment is credited every day.
+            </>
+          )}
         </div>
       )}
 
