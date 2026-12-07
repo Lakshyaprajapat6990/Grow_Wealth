@@ -1,5 +1,6 @@
 const User = require('../models/User');
 const Transaction = require('../models/Transaction');
+const Notification = require('../models/Notification');
 
 /**
  * Rank & Rewards — dual qualification:
@@ -88,6 +89,7 @@ async function creditRankReward(user, rankCfg, teamVolume, directVolume = 0) {
   user.totalEarnings = Number((user.totalEarnings + amt).toFixed(8));
   user.currentRank = Math.max(Number(user.currentRank || 0), rankCfg.rank);
   user.ranksClaimed = [...new Set([...(user.ranksClaimed || []), rankCfg.rank])].sort((a, b) => a - b);
+  user.rankPopupDismissed = false;
   await user.save();
 
   await Transaction.create({
@@ -108,6 +110,19 @@ async function creditRankReward(user, rankCfg, teamVolume, directVolume = 0) {
     },
     createdBy: 'system',
   });
+
+  try {
+    await Notification.create({
+      userId: user.userId,
+      title: `🏆 Certificate of Achievement — Rank ${rankCfg.rank} Achiever!`,
+      message: `Congratulations ${user.name} (${user.userId})! You achieved Rank ${rankCfg.rank} and received $${amt} USDT instant reward directly in your Income Balance.`,
+      isRead: false,
+      isGlobal: false,
+      createdBy: 'system',
+    });
+  } catch (err) {
+    console.error('[rank notification]', err.message);
+  }
 
   return { rank: rankCfg.rank, reward: amt, teamVolume, directVolume };
 }

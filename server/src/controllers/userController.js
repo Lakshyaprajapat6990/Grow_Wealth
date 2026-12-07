@@ -108,8 +108,13 @@ async function getDashboardSummary(req, res) {
       directSalaryQualified: !!salary?.directQualified,
       directSalaryRemaining: salary?.directRemaining || 0,
       salaryUnlocked: !!salary?.unlocked,
+      salaryStartsTomorrow: !!salary?.startsTomorrow,
       salaryPopupEligible: !!salary?.salaryPopupEligible,
       salaryPopupDismissed: !!u.salaryPopupDismissed,
+      salaryTier2PopupEligible: !!salary?.salaryTier2PopupEligible,
+      salaryTier2PopupDismissed: !!u.salaryTier2PopupDismissed,
+      rankPopupEligible: Number(rank?.currentRank || 0) >= 1,
+      rankPopupDismissed: !!u.rankPopupDismissed,
       remainingToNextRank: rank?.remainingToNext || 0,
       nextRank: rank?.nextRank || null,
       ranks: rank?.ranks || [],
@@ -138,6 +143,16 @@ async function dismissSalaryPopup(req, res) {
   return res.json({ success: true, message: 'Salary popup dismissed' });
 }
 
+async function dismissSalaryTier2Popup(req, res) {
+  await User.updateOne({ userId: req.user.userId }, { $set: { salaryTier2PopupDismissed: true } });
+  return res.json({ success: true, message: 'Tier 2 salary popup dismissed' });
+}
+
+async function dismissRankPopup(req, res) {
+  await User.updateOne({ userId: req.user.userId }, { $set: { rankPopupDismissed: true } });
+  return res.json({ success: true, message: 'Rank popup dismissed' });
+}
+
 module.exports = {
   getProfile,
   getDirectTeam,
@@ -146,4 +161,6 @@ module.exports = {
   getMyRankStatus,
   getMySalaryStatus,
   dismissSalaryPopup,
+  dismissSalaryTier2Popup,
+  dismissRankPopup,
 };

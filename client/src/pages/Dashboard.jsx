@@ -3,14 +3,36 @@ import { Link } from 'react-router-dom';
 import api from '../api';
 import { useAuth } from '../context/AuthContext';
 import PageHeader from '../components/PageHeader';
+import AchievementCertificateModal from '../components/AchievementCertificateModal';
 import { referralLink } from '../constants/site';
 
 export default function Dashboard() {
   const { user } = useAuth();
   const [summary, setSummary] = useState(null);
-  const [showSalaryModal, setShowSalaryModal] = useState(false);
+  const [activeCertModal, setActiveCertModal] = useState(null); // 'rank1' | 'salary2' | 'salary1' | null
   const [showPendingDirectModal, setShowPendingDirectModal] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+
+  function shouldShowCert(kind, sum, userId) {
+    if (!sum || !userId) return false;
+    if (kind === 'rank1') {
+      return sum.rankPopupEligible && (!sum.rankPopupDismissed || !sessionStorage.getItem(`gw_rank_popup_${userId}`));
+    }
+    if (kind === 'salary2') {
+      return (
+        sum.salaryTier2PopupEligible &&
+        (!sum.salaryTier2PopupDismissed || !sessionStorage.getItem(`gw_sal2_popup_${userId}`))
+      );
+    }
+    if (kind === 'salary1') {
+      return (
+        !sum.salaryTier2PopupEligible &&
+        sum.salaryPopupEligible &&
+        (!sum.salaryPopupDismissed || !sessionStorage.getItem(`gw_sal_popup_${userId}`))
+      );
+    }
+    return false;
+  }
 
   useEffect(() => {
     api
@@ -21,12 +43,17 @@ export default function Dashboard() {
         const teamB = Number(sum?.teamBusiness || 0);
         const directB = Number(sum?.directBusiness || 0);
 
-        if (sum?.salaryPopupEligible) {
-          const dismissed = sessionStorage.getItem(`gw_sal_popup_${user?.userId}`);
-          if (!sum?.salaryPopupDismissed || !dismissed) {
-            setShowSalaryModal(true);
-            return;
-          }
+        if (shouldShowCert('rank1', sum, user?.userId)) {
+          setActiveCertModal('rank1');
+          return;
+        }
+        if (shouldShowCert('salary2', sum, user?.userId)) {
+          setActiveCertModal('salary2');
+          return;
+        }
+        if (shouldShowCert('salary1', sum, user?.userId)) {
+          setActiveCertModal('salary1');
+          return;
         }
 
         // 2-Task Milestone check: Task 1 (Team Business >= $3000) completed, but Task 2 (Direct Business) pending
@@ -40,14 +67,51 @@ export default function Dashboard() {
       .catch(() => {});
   }, [user?.userId]);
 
-  function handleDismissSalaryPopup() {
-    setShowSalaryModal(false);
-    try {
-      sessionStorage.setItem(`gw_sal_popup_${user?.userId}`, '1');
-    } catch {
-      /* ignore */
+  function handleDismissCertModal() {
+    const closing = activeCertModal;
+    const sum = summary?.summary;
+    const uid = user?.userId;
+
+    if (closing === 'rank1') {
+      try {
+        sessionStorage.setItem(`gw_rank_popup_${uid}`, '1');
+      } catch {
+        /* ignore */
+      }
+      api.post('/user/rank-popup/dismiss').catch(() => {});
+      if (sum) {
+        const updatedSum = { ...sum, rankPopupDismissed: true };
+        setSummary((prev) => (prev ? { ...prev, summary: updatedSum } : prev));
+        if (shouldShowCert('salary2', updatedSum, uid)) {
+          setActiveCertModal('salary2');
+          return;
+        }
+      }
+    } else if (closing === 'salary2') {
+      try {
+        sessionStorage.setItem(`gw_sal2_popup_${uid}`, '1');
+      } catch {
+        /* ignore */
+      }
+      api.post('/user/salary-tier2-popup/dismiss').catch(() => {});
+      if (sum) {
+        const updatedSum = { ...sum, salaryTier2PopupDismissed: true };
+        setSummary((prev) => (prev ? { ...prev, summary: updatedSum } : prev));
+      }
+    } else if (closing === 'salary1') {
+      try {
+        sessionStorage.setItem(`gw_sal_popup_${uid}`, '1');
+      } catch {
+        /* ignore */
+      }
+      api.post('/user/salary-popup/dismiss').catch(() => {});
+      if (sum) {
+        const updatedSum = { ...sum, salaryPopupDismissed: true };
+        setSummary((prev) => (prev ? { ...prev, summary: updatedSum } : prev));
+      }
     }
-    api.post('/user/salary-popup/dismiss').catch(() => {});
+
+    setActiveCertModal(null);
   }
 
   function handleDismissPendingDirectModal() {
@@ -67,6 +131,13 @@ export default function Dashboard() {
 
   const s = summary?.summary || user || {};
   const rankPlan = summary?.rankPlan || [];
+  const salaryPlan = summary?.salaryPlan || [];
+  const activeRankCfg =
+    rankPlan.find((r) => Number(r.rank) === Number(s.currentRank || 1)) || rankPlan[0] || null;
+  const activeSalaryCfg =
+    salaryPlan.find((t) => Number(t.tier) === Number(s.salaryTier || (s.salaryTier2PopupEligible ? 2 : 1))) ||
+    salaryPlan[s.salaryTier2PopupEligible ? 1 : 0] ||
+    null;
   const refLink = referralLink(user?.userId);
   const teamBusiness = Number(s.teamBusiness || 0);
   const directBusiness = Number(s.directBusiness || 0);
@@ -116,8 +187,96 @@ export default function Dashboard() {
         subtitle={`Welcome, ${user?.name} · Status: ${user?.isJoined ? 'Joined' : 'Not Joined — deposit to activate'}`}
       />
 
-      {/* Quick Access Certificate Banner for Qualified Leaders */}
-      {s?.salaryPopupEligible && (
+      {/* Quick Access Certificate Banners for Qualified Leaders */}
+      {s?.rankPopupEligible && (
+        <div
+          className="card"
+          style={{
+            background: 'linear-gradient(90deg, rgba(168,85,247,0.18), rgba(247,192,43,0.16))',
+            border: '1px solid rgba(251,191,36,0.5)',
+            borderRadius: '14px',
+            padding: '0.85rem 1.25rem',
+            marginBottom: '1rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '0.75rem',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
+            <img
+              src="/logo.png"
+              alt="Grow Wealth"
+              width="38"
+              height="38"
+              style={{ filter: 'drop-shadow(0 0 8px rgba(247,192,43,0.6))', display: 'block' }}
+            />
+            <div>
+              <div style={{ color: '#fbbf24', fontWeight: 800, fontSize: '0.98rem' }}>
+                🏆 Rank {s.currentRank || 1} Achiever Milestone Completed!
+              </div>
+              <div style={{ color: '#cbd5e1', fontSize: '0.82rem' }}>
+                Instant Rank {s.currentRank || 1} Bonus: <strong>${Number(activeRankCfg?.reward || 150).toFixed(2)} USDT</strong> credited to Income Balance
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary"
+            style={{ padding: '0.5rem 1.15rem', fontSize: '0.84rem', fontWeight: 700 }}
+            onClick={() => setActiveCertModal('rank1')}
+          >
+            🏅 View Rank {s.currentRank || 1} Certificate
+          </button>
+        </div>
+      )}
+
+      {s?.salaryTier2PopupEligible ? (
+        <div
+          className="card"
+          style={{
+            background: 'linear-gradient(90deg, rgba(247,192,43,0.2), rgba(56,189,248,0.14))',
+            border: '1px solid rgba(247,192,43,0.5)',
+            borderRadius: '14px',
+            padding: '0.85rem 1.25rem',
+            marginBottom: '1rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '0.75rem',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
+            <img
+              src="/logo.png"
+              alt="Grow Wealth"
+              width="38"
+              height="38"
+              style={{ filter: 'drop-shadow(0 0 8px rgba(247,192,43,0.6))', display: 'block' }}
+            />
+            <div>
+              <div style={{ color: '#f7c02b', fontWeight: 800, fontSize: '0.98rem' }}>
+                🌟 2nd Salary Achieved (Tier {activeSalaryCfg?.tier || 2})!
+              </div>
+              <div style={{ color: '#cbd5e1', fontSize: '0.82rem' }}>
+                Tier {activeSalaryCfg?.tier || 2} Daily Salary:{' '}
+                <strong>${Number(activeSalaryCfg?.daily || 9).toFixed(2)} USDT/day</strong> &bull;{' '}
+                <strong>Daily Withdrawals Active</strong>
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary"
+            style={{ padding: '0.5rem 1.15rem', fontSize: '0.84rem', fontWeight: 700 }}
+            onClick={() => setActiveCertModal('salary2')}
+          >
+            🎖️ View 2nd Salary Certificate
+          </button>
+        </div>
+      ) : s?.salaryPopupEligible ? (
         <div
           className="card"
           style={{
@@ -154,12 +313,12 @@ export default function Dashboard() {
             type="button"
             className="btn btn-primary"
             style={{ padding: '0.5rem 1.15rem', fontSize: '0.84rem', fontWeight: 700 }}
-            onClick={() => setShowSalaryModal(true)}
+            onClick={() => setActiveCertModal('salary1')}
           >
             🎖️ View Certificate of Achievement
           </button>
         </div>
-      )}
+      ) : null}
 
       {/* Milestone Progress Banner for Members with Team >= $3000 Pending Direct */}
       {!s?.salaryPopupEligible && teamBusiness >= 3000 && (directBusiness < 500 || (teamBusiness >= 5000 && directBusiness < 650)) && (
@@ -384,317 +543,18 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* Salary Unlocked Certificate of Achievement Modal */}
-      {showSalaryModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(5, 9, 18, 0.92)',
-            backdropFilter: 'blur(12px)',
-            WebkitBackdropFilter: 'blur(12px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 99999,
-            padding: '1rem',
-          }}
-        >
-          <div
-            className="card"
-            style={{
-              maxWidth: '620px',
-              width: '100%',
-              background: 'radial-gradient(ellipse at top, #162544 0%, #0a1120 70%, #050a14 100%)',
-              border: '2px solid #f7c02b',
-              borderRadius: '24px',
-              boxShadow: '0 30px 80px -10px rgba(247, 192, 43, 0.45), inset 0 0 0 2px rgba(247, 192, 43, 0.3)',
-              padding: '2.4rem 1.85rem',
-              textAlign: 'center',
-              position: 'relative',
-              maxHeight: '94vh',
-              overflowY: 'auto',
-            }}
-          >
-            {/* Close Button */}
-            <button
-              type="button"
-              onClick={handleDismissSalaryPopup}
-              style={{
-                position: 'absolute',
-                top: '1rem',
-                right: '1rem',
-                background: 'rgba(255, 255, 255, 0.08)',
-                border: 'none',
-                color: '#aaa',
-                borderRadius: '50%',
-                width: 32,
-                height: 32,
-                cursor: 'pointer',
-                fontSize: '1.1rem',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              ✕
-            </button>
-
-            {/* Top Center: Official Grow Wealth Logo */}
-            <div style={{ textAlign: 'center', marginBottom: '0.85rem' }}>
-              <div
-                style={{
-                  display: 'inline-block',
-                  padding: '6px',
-                  borderRadius: '50%',
-                  background: 'radial-gradient(circle, rgba(247, 192, 43, 0.25) 0%, rgba(247, 192, 43, 0.02) 70%)',
-                  boxShadow: '0 0 25px rgba(247, 192, 43, 0.45)',
-                }}
-              >
-                <img
-                  src="/logo.png"
-                  alt="Grow Wealth"
-                  style={{
-                    width: 76,
-                    height: 76,
-                    objectFit: 'contain',
-                    display: 'block',
-                    margin: '0 auto',
-                    filter: 'drop-shadow(0 0 10px rgba(247,192,43,0.65))',
-                  }}
-                />
-              </div>
-              <div
-                style={{
-                  fontSize: '0.74rem',
-                  color: '#f7c02b',
-                  letterSpacing: '0.22em',
-                  fontWeight: 800,
-                  marginTop: '0.5rem',
-                  textTransform: 'uppercase',
-                }}
-              >
-                Grow Wealth Global
-              </div>
-            </div>
-
-            {/* Certificate Header */}
-            <div
-              style={{
-                fontSize: '0.82rem',
-                color: '#e2e8f0',
-                letterSpacing: '0.25em',
-                fontWeight: 600,
-                textTransform: 'uppercase',
-                marginBottom: '0.2rem',
-              }}
-            >
-              Official Recognition
-            </div>
-            <h2
-              style={{
-                color: '#f7c02b',
-                margin: '0 0 0.5rem',
-                fontSize: '1.9rem',
-                fontFamily: "'Georgia', 'Times New Roman', serif",
-                letterSpacing: '0.08em',
-                fontWeight: 900,
-                textTransform: 'uppercase',
-                textShadow: '0 0 20px rgba(247, 192, 43, 0.5)',
-              }}
-            >
-              Certificate of Achievement
-            </h2>
-
-            <div
-              style={{
-                fontSize: '0.92rem',
-                fontStyle: 'italic',
-                color: '#cbd5e1',
-                marginBottom: '0.35rem',
-                fontFamily: "'Georgia', serif",
-              }}
-            >
-              Proudly Presented to :
-            </div>
-
-            <div
-              style={{
-                fontSize: '1.65rem',
-                fontWeight: 800,
-                color: '#ffffff',
-                fontFamily: "'Georgia', serif",
-                textShadow: '0 0 14px rgba(247, 192, 43, 0.45)',
-                marginBottom: '0.2rem',
-              }}
-            >
-              {user?.name || 'Valued Member'}
-            </div>
-            <div
-              style={{
-                fontSize: '0.85rem',
-                color: '#f7c02b',
-                fontWeight: 700,
-                letterSpacing: '0.05em',
-                marginBottom: '1rem',
-              }}
-            >
-              User ID: {user?.userId}
-            </div>
-
-            <p
-              style={{
-                color: '#cbd5e1',
-                fontSize: '0.88rem',
-                lineHeight: 1.55,
-                margin: '0 auto 1.35rem',
-                maxWidth: 480,
-              }}
-            >
-              In recognition of your outstanding leadership, dedication, and commitment in successfully completing
-              both milestones to unlock the <strong>Grow Wealth Daily Salary Program</strong> and <strong>Daily Withdrawals</strong>.
-            </p>
-
-            {/* Milestone Verification Cards */}
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-                gap: '0.75rem',
-                marginBottom: '1.25rem',
-                textAlign: 'left',
-              }}
-            >
-              <div
-                style={{
-                  background: 'rgba(74, 222, 128, 0.08)',
-                  border: '1px solid rgba(74, 222, 128, 0.45)',
-                  borderRadius: '12px',
-                  padding: '0.85rem 1rem',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: '0.74rem', color: '#4ade80', fontWeight: 800, textTransform: 'uppercase' }}>
-                    ✓ Milestone 1
-                  </span>
-                  <span style={{ fontSize: '0.7rem', background: 'rgba(74, 222, 128, 0.2)', color: '#4ade80', padding: '0.1rem 0.45rem', borderRadius: 999, fontWeight: 700 }}>
-                    COMPLETED
-                  </span>
-                </div>
-                <div style={{ fontWeight: 800, fontSize: '1.15rem', color: '#fff', marginTop: '0.25rem' }}>
-                  ${teamBusiness.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT
-                </div>
-                <div style={{ fontSize: '0.76rem', color: '#94a3b8', marginTop: '0.15rem' }}>
-                  Downline Team Business (Min $3,000)
-                </div>
-              </div>
-
-              <div
-                style={{
-                  background: 'rgba(74, 222, 128, 0.08)',
-                  border: '1px solid rgba(74, 222, 128, 0.45)',
-                  borderRadius: '12px',
-                  padding: '0.85rem 1rem',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: '0.74rem', color: '#4ade80', fontWeight: 800, textTransform: 'uppercase' }}>
-                    ✓ Milestone 2
-                  </span>
-                  <span style={{ fontSize: '0.7rem', background: 'rgba(74, 222, 128, 0.2)', color: '#4ade80', padding: '0.1rem 0.45rem', borderRadius: 999, fontWeight: 700 }}>
-                    COMPLETED
-                  </span>
-                </div>
-                <div style={{ fontWeight: 800, fontSize: '1.15rem', color: '#fff', marginTop: '0.25rem' }}>
-                  ${directBusiness.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT
-                </div>
-                <div style={{ fontSize: '0.76rem', color: '#94a3b8', marginTop: '0.15rem' }}>
-                  Direct Referral Business (Min $500)
-                </div>
-              </div>
-            </div>
-
-            {/* Salary Benefit Box */}
-            <div
-              style={{
-                background: 'linear-gradient(90deg, rgba(247,192,43,0.16), rgba(74,222,128,0.16))',
-                border: '1px solid rgba(247,192,43,0.45)',
-                borderRadius: '14px',
-                padding: '0.95rem 1.1rem',
-                marginBottom: '1.35rem',
-                textAlign: 'left',
-              }}
-            >
-              <div style={{ color: '#f7c02b', fontWeight: 800, fontSize: '0.86rem', textTransform: 'uppercase', marginBottom: '0.35rem' }}>
-                🌟 Privileges & Salary Unlocked:
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem', color: '#fff', fontSize: '0.94rem' }}>
-                <div>
-                  💰 <strong>Daily Salary:</strong> <span style={{ color: '#4ade80', fontWeight: 800 }}>$6.00 USDT / day</span> ($180 / mo)
-                </div>
-                <div>
-                  ⚡ <strong>Daily Withdrawals:</strong> <span style={{ color: '#4ade80', fontWeight: 800 }}>Active 24/7</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Certification Footer */}
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                borderTop: '1px solid rgba(247, 192, 43, 0.25)',
-                paddingTop: '0.85rem',
-                marginBottom: '1.35rem',
-                fontSize: '0.78rem',
-                color: '#94a3b8',
-                textAlign: 'left',
-                flexWrap: 'wrap',
-                gap: '0.5rem',
-              }}
-            >
-              <div>
-                <span style={{ color: '#f7c02b', fontWeight: 700 }}>Certified By:</span> Grow Wealth Global Management
-              </div>
-              <div style={{ textAlign: 'right' }}>
-                <span style={{ color: '#4ade80', fontWeight: 700 }}>BEP-20 Verified</span> &bull; Smart Contract Active
-              </div>
-            </div>
-
-            {/* Actions */}
-            <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', flexWrap: 'wrap' }}>
-              <a
-                href={`https://api.whatsapp.com/send?text=${encodeURIComponent(`🏆 *CERTIFICATE OF ACHIEVEMENT — GROW WEALTH* 🏆\n\nI have officially unlocked the *Daily Salary Program* ($6.00 USDT/day = $180/Month) and *Daily Withdrawals* at Grow Wealth!\n\n👥 Downline Team: $${teamBusiness.toFixed(2)} USDT\n🎯 Direct Business: $${directBusiness.toFixed(2)} USDT\n\nJoin my winning team: ${refLink}`)}`}
-                target="_blank"
-                rel="noreferrer"
-                className="btn btn-primary"
-                style={{ padding: '0.65rem 1.35rem', fontWeight: 700 }}
-              >
-                Share on WhatsApp 🚀
-              </a>
-              <Link
-                to="/salary-income"
-                className="btn btn-success"
-                style={{ padding: '0.65rem 1.35rem', fontWeight: 700 }}
-                onClick={handleDismissSalaryPopup}
-              >
-                View Salary Income →
-              </Link>
-              <button
-                className="btn btn-ghost"
-                type="button"
-                style={{ padding: '0.65rem 1.15rem' }}
-                onClick={handleDismissSalaryPopup}
-              >
-                Continue to Dashboard
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Achievement Certificate Pop-Up Modal (Rank 1 / 2nd Salary Tier 2 / 1st Salary Tier 1) */}
+      <AchievementCertificateModal
+        variant={activeCertModal}
+        user={user}
+        teamBusiness={teamBusiness}
+        directBusiness={directBusiness}
+        refLink={refLink}
+        salaryCfg={activeSalaryCfg}
+        rankCfg={activeRankCfg}
+        startsTomorrow={!!s?.salaryStartsTomorrow}
+        onClose={handleDismissCertModal}
+      />
 
       {/* 2-Task Milestone Modal: Task 1 Completed, Task 2 (Direct Referral Business) Pending */}
       {showPendingDirectModal && (

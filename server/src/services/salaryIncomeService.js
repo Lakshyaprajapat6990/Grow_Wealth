@@ -1,5 +1,6 @@
 const User = require('../models/User');
 const Transaction = require('../models/Transaction');
+const Notification = require('../models/Notification');
 const { getTeamVolume } = require('./rankRewardService');
 
 /** Minimum direct referral business required to unlock salary (Option 1). */
@@ -143,11 +144,17 @@ function syncUserSalaryState(user, { current, unlocked, directQualified, day }) 
       user.salaryUnlockedDay = day;
       user.salaryTierUpgradedDay = null;
       user.salaryPreviousTier = 0;
+      if (current.tier >= 2) {
+        user.salaryTier2PopupDismissed = false;
+      }
       dirty = true;
     } else if (prevTier < current.tier) {
       if (user.salaryTierUpgradedDay !== day) {
         user.salaryPreviousTier = prevTier;
         user.salaryTierUpgradedDay = day;
+      }
+      if (prevTier < 2 && current.tier >= 2) {
+        user.salaryTier2PopupDismissed = false;
       }
       user.salaryTier = current.tier;
       dirty = true;
@@ -165,6 +172,23 @@ function syncUserSalaryState(user, { current, unlocked, directQualified, day }) 
   }
 
   return dirty;
+}
+
+/** Send in-app notification when a member unlocks Tier 2 (2nd Salary) for the first time in a climb. */
+async function notifyTier2Unlock(user, current) {
+  if (!user?.userId || !current || current.tier < 2) return;
+  try {
+    await Notification.create({
+      userId: user.userId,
+      title: '🏆 Certificate of Achievement — 2nd Salary Unlocked (Tier 2)!',
+      message: `Congratulations ${user.name} (${user.userId})! You achieved your 2nd Salary (Tier ${current.tier}: $${Number(current.daily).toFixed(2)} USDT/day · $${current.monthly}/month). Distribution at this rate starts tomorrow.`,
+      isRead: false,
+      isGlobal: false,
+      createdBy: 'system',
+    });
+  } catch (err) {
+    console.error('[salary tier2 notification]', err.message);
+  }
 }
 
 /** Resolve which tier (if any) can be paid on `day`: new unlocks or tier upgrades start the next day. */
@@ -198,8 +222,12 @@ async function evaluateSalaryForUser(userId, { paySalary = true, day = todayKey(
   const { volume: directVolume, directCount } = await getDirectVolume(userId);
   const { current, next, unlocked, directQualified, directRemaining } = resolveSalaryTier(volume, directVolume);
 
+  const prevTierBeforeSync = Number(user.salaryTier || 0);
   if (syncUserSalaryState(user, { current, unlocked, directQualified, day })) {
     await user.save();
+    if (unlocked && prevTierBeforeSync < 2 && current?.tier >= 2) {
+      await notifyTier2Unlock(user, current);
+    }
   }
 
   let paid = null;
@@ -211,6 +239,7 @@ async function evaluateSalaryForUser(userId, { paySalary = true, day = todayKey(
   }
 
   const salaryPopupEligible = Number(volume || 0) >= 3000 && Number(directVolume || 0) >= DIRECT_SALARY_REQUIRED;
+  const salaryTier2PopupEligible = Number(volume || 0) >= 5000 && Number(directVolume || 0) >= DIRECT_SALARY_REQUIRED;
 
   return {
     paid,
@@ -228,6 +257,8 @@ async function evaluateSalaryForUser(userId, { paySalary = true, day = todayKey(
       unlocked && (user.salaryUnlockedDay === day || user.salaryTierUpgradedDay === day),
     salaryPopupEligible,
     salaryPopupDismissed: !!user.salaryPopupDismissed,
+    salaryTier2PopupEligible,
+    salaryTier2PopupDismissed: !!user.salaryTier2PopupDismissed,
     current,
     next,
   };
@@ -341,8 +372,12 @@ async function runDailySalaryPass({ createdBy = 'cron', day = todayKey() } = {})
       const userDoc = await User.findOne({ userId: u.userId, isBlocked: false });
       if (!userDoc || userDoc.role === 'admin') continue;
 
+      const prevTierBeforeSync = Number(userDoc.salaryTier || 0);
       if (syncUserSalaryState(userDoc, { current, unlocked, directQualified, day })) {
         await userDoc.save();
+        if (unlocked && prevTierBeforeSync < 2 && current?.tier >= 2) {
+          await notifyTier2Unlock(userDoc, current);
+        }
       }
 
       if (unlocked && !paidTodaySet.has(u.userId)) {
@@ -389,6 +424,7 @@ async function getSalaryStatus(userId) {
   });
 
   const salaryPopupEligible = Number(volume || 0) >= 3000 && Number(directVolume || 0) >= DIRECT_SALARY_REQUIRED;
+  const salaryTier2PopupEligible = Number(volume || 0) >= 5000 && Number(directVolume || 0) >= DIRECT_SALARY_REQUIRED;
 
   return {
     salaryTier: unlocked ? (user.salaryTier || current?.tier || 0) : 0,
@@ -402,6 +438,8 @@ async function getSalaryStatus(userId) {
     unlocked,
     salaryPopupEligible,
     salaryPopupDismissed: !!user.salaryPopupDismissed,
+    salaryTier2PopupEligible,
+    salaryTier2PopupDismissed: !!user.salaryTier2PopupDismissed,
     totalSalaryIncome: user.totalSalaryIncome || 0,
     salaryMonthsPaid: user.salaryMonthsPaid || 0,
     lastSalaryDay: user.lastSalaryDay || null,
