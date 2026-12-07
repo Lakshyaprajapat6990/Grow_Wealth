@@ -81,11 +81,11 @@ export default function RefundFund() {
         <p style={{ color: deductRoi ? 'var(--warning)' : '#4ade80', fontSize: '0.9rem', lineHeight: 1.5 }}>
           {deductRoi ? (
             <>
-              Fund Balance refund deducts <strong>{feePct}% cancellation fee</strong> AND <strong>all daily ROI income received</strong>. Locked gift cannot be refunded. Max 1 withdraw/refund per day (UTC).
+              Fund Balance refund deducts <strong>{feePct}% cancellation fee</strong> AND <strong>all daily ROI income received</strong>. Locked gift cannot be refunded. Max 2 withdraws/refunds per day (UTC).
             </>
           ) : (
             <>
-              Special full-refund terms active: <strong>{feePct}% fee</strong> and <strong>$0.00 ROI / Direct Income deduction</strong>. Max 1 withdraw/refund per day (UTC).
+              Special full-refund terms active: <strong>{feePct}% fee</strong> and <strong>$0.00 ROI / Direct Income deduction</strong>. Max 2 withdraws/refunds per day (UTC).
             </>
           )}
         </p>

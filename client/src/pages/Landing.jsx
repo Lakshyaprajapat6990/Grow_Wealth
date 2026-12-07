@@ -26,7 +26,7 @@ const faqs = [
   },
   {
     q: 'What are the withdrawal rules?',
-    a: 'Minimum withdrawal is $10 with a 10% fee. Max 1 request per day (UTC). Net amount is paid to your saved wallet after admin approval (24–48h). All joined members can withdraw.',
+    a: 'Minimum withdrawal is $10 with a 10% fee. Max 2 requests per day (UTC). Net amount is paid to your saved wallet after admin approval (24–48h). All joined members can withdraw.',
   },
 ];
 

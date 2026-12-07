@@ -68,7 +68,7 @@ export default function Withdraw() {
         {msg && <div className="alert alert-success">{msg}</div>}
 
         <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-          For Fund Balance principal use <strong>Refund Fund</strong> (20% fee). Max 1 withdraw/refund per day (UTC).
+          For Fund Balance principal use <strong>Refund Fund</strong> (20% fee). Max 2 withdraws/refunds per day (UTC).
         </p>
 
         <p>

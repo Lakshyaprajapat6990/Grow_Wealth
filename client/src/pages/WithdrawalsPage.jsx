@@ -49,7 +49,7 @@ export default function WithdrawalsPage() {
       <WithdrawContactPopup forceOpen />
       <PageHeader
         title="Withdrawals"
-        subtitle="Income 10% · Fund refund 20% · max 1 request per day"
+        subtitle="Income 10% · Fund refund 20% · max 2 requests per day"
         action={
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
             <button

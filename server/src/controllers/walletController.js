@@ -12,6 +12,7 @@ const WITHDRAW_MIN = Number(process.env.WITHDRAW_MIN || 10);
 const WITHDRAW_FEE_PERCENT = Number(process.env.WITHDRAW_FEE_PERCENT || 10);
 /** Fund Balance refund / principal exit fee */
 const FUND_REFUND_FEE_PERCENT = Number(process.env.FUND_REFUND_FEE_PERCENT || 20);
+const DAILY_WITHDRAW_LIMIT = Number(process.env.DAILY_WITHDRAW_LIMIT || 2);
 const WITHDRAW_PROCESSING_HOURS = process.env.WITHDRAW_PROCESSING_HOURS || '24-48';
 const MIN_DEPOSIT = Number(process.env.MIN_DEPOSIT || 1);
 const MAX_DEPOSIT = Number(process.env.MAX_DEPOSIT || 50000);
@@ -28,6 +29,23 @@ function assertWithdrawNotContactGated(user) {
   if (WITHDRAW_CONTACT_USER_IDS.has(String(user?.userId || '').toUpperCase())) {
     const err = new Error(WITHDRAW_CONTACT_MESSAGE);
     err.status = 403;
+    throw err;
+  }
+}
+
+async function assertWithinDailyWithdrawLimit(userId) {
+  const startOfUtcDay = new Date();
+  startOfUtcDay.setUTCHours(0, 0, 0, 0);
+  const countToday = await Withdrawal.countDocuments({
+    userId,
+    createdAt: { $gte: startOfUtcDay },
+    status: { $in: ['pending', 'paid'] },
+  });
+  if (countToday >= DAILY_WITHDRAW_LIMIT) {
+    const err = new Error(
+      `Daily withdrawal limit reached. You can withdraw up to ${DAILY_WITHDRAW_LIMIT} times per day (UTC).`
+    );
+    err.status = 400;
     throw err;
   }
 }
@@ -175,19 +193,11 @@ async function requestWithdraw(req, res) {
     });
   }
 
-  // Max 1 withdrawal request per UTC day for all members
-  const startOfUtcDay = new Date();
-  startOfUtcDay.setUTCHours(0, 0, 0, 0);
-  const alreadyToday = await Withdrawal.findOne({
-    userId: user.userId,
-    createdAt: { $gte: startOfUtcDay },
-    status: { $in: ['pending', 'paid'] },
-  }).lean();
-  if (alreadyToday) {
-    return res.status(400).json({
-      success: false,
-      message: 'Daily withdrawal limit reached. You can withdraw once per day (UTC).',
-    });
+  // Max DAILY_WITHDRAW_LIMIT (2) withdrawal requests per UTC day for all members
+  try {
+    await assertWithinDailyWithdrawLimit(user.userId);
+  } catch (e) {
+    return res.status(e.status || 400).json({ success: false, message: e.message });
   }
 
   const incomeAvail = Number(user.incomeBalance || 0);
@@ -281,18 +291,10 @@ async function requestFundRefund(req, res) {
     });
   }
 
-  const startOfUtcDay = new Date();
-  startOfUtcDay.setUTCHours(0, 0, 0, 0);
-  const alreadyToday = await Withdrawal.findOne({
-    userId: user.userId,
-    createdAt: { $gte: startOfUtcDay },
-    status: { $in: ['pending', 'paid'] },
-  }).lean();
-  if (alreadyToday) {
-    return res.status(400).json({
-      success: false,
-      message: 'Daily withdrawal limit reached. You can withdraw or refund once per day (UTC).',
-    });
+  try {
+    await assertWithinDailyWithdrawLimit(user.userId);
+  } catch (e) {
+    return res.status(e.status || 400).json({ success: false, message: e.message });
   }
 
   const principal = Number(user.fundBalance || 0);
