@@ -84,6 +84,8 @@ const userSchema = new mongoose.Schema(
     leaderIncentiveUnlockedAt: { type: Date, default: null },
 
     isBlocked: { type: Boolean, default: false },
+    /** Exclude internal showcase accounts from platform-wide KPIs and public feeds */
+    excludeFromGlobalStats: { type: Boolean, default: false, index: true },
     lastLoginAt: { type: Date, default: null },
     /** Brute-force protection: lock account after repeated failed logins */
     failedLoginAttempts: { type: Number, default: 0 },

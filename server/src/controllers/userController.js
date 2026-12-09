@@ -15,7 +15,7 @@ async function getProfile(req, res) {
   const user = await User.findOne({ userId });
   if (!user) return res.status(404).json({ success: false, message: 'User not found' });
 
-  const totalUsers = await User.countDocuments({ role: 'user' });
+  const totalUsers = await User.countDocuments({ role: 'user', excludeFromGlobalStats: { $ne: true } });
   return res.json({ success: true, user: user.toSafeJSON(), totalRealUsers: totalUsers });
 }
 

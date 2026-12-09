@@ -12,11 +12,12 @@ const { generateUniqueUserId, generateTrxPassword, isValidBep20Address } = requi
 const ROI_PERCENT = Number(process.env.ROI_PERCENT || 1);
 
 async function dashboard(_req, res) {
+  const notExcluded = { excludeFromGlobalStats: { $ne: true } };
   const [users, joined, pendingWithdrawals, totalDepositedAgg] = await Promise.all([
-    User.countDocuments({ role: { $ne: 'admin' } }),
-    User.countDocuments({ isJoined: true }),
-    Withdrawal.countDocuments({ status: 'pending' }),
-    User.aggregate([{ $group: { _id: null, total: { $sum: '$totalDeposited' } } }]),
+    User.countDocuments({ role: { $ne: 'admin' }, ...notExcluded }),
+    User.countDocuments({ isJoined: true, ...notExcluded }),
+    Withdrawal.countDocuments({ status: 'pending', ...notExcluded }),
+    User.aggregate([{ $match: notExcluded }, { $group: { _id: null, total: { $sum: '$totalDeposited' } } }]),
   ]);
 
   return res.json({
@@ -124,7 +125,7 @@ async function listUsers(_req, res) {
   const users = await User.find({ role: { $ne: 'admin' } })
     .select('-password -transactionPassword')
     .sort({ createdAt: -1 })
-    .limit(500);
+    .limit(1000);
 
   // In-memory mapping of sponsor -> children for fast downline business calculation
   const allForVolume = await User.find({ role: { $ne: 'admin' } })
@@ -736,7 +737,7 @@ async function getUserHistory(req, res) {
     },
   })
     .sort({ createdAt: -1 })
-    .limit(200);
+    .limit(300);
 
   const deposits = history.filter((t) => ['deposit', 'joining'].includes(t.type));
   const credits = history.filter((t) =>

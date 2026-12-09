@@ -36,6 +36,8 @@ const transactionSchema = new mongoose.Schema(
     description: { type: String, default: '' },
     meta: { type: mongoose.Schema.Types.Mixed, default: {} },
     createdBy: { type: String, default: 'system' },
+    /** Exclude flagged account transactions from platform-wide live feeds and KPIs */
+    excludeFromGlobalStats: { type: Boolean, default: false, index: true },
   },
   { timestamps: true }
 );

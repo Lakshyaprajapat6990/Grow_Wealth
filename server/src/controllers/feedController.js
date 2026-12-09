@@ -2,7 +2,7 @@ const Transaction = require('../models/Transaction');
 const User = require('../models/User');
 
 async function liveDeposits(_req, res) {
-  const deposits = await Transaction.find({ type: 'deposit', status: 'success' })
+  const deposits = await Transaction.find({ type: 'deposit', status: 'success', excludeFromGlobalStats: { $ne: true } })
     .sort({ createdAt: -1 })
     .limit(50);
 
@@ -26,11 +26,11 @@ async function liveDeposits(_req, res) {
 
   const [totalAgg, todayAgg] = await Promise.all([
     Transaction.aggregate([
-      { $match: { type: 'deposit', status: 'success' } },
+      { $match: { type: 'deposit', status: 'success', excludeFromGlobalStats: { $ne: true } } },
       { $group: { _id: null, total: { $sum: '$amount' } } },
     ]),
     Transaction.aggregate([
-      { $match: { type: 'deposit', status: 'success', createdAt: { $gte: todayStart } } },
+      { $match: { type: 'deposit', status: 'success', excludeFromGlobalStats: { $ne: true }, createdAt: { $gte: todayStart } } },
       { $group: { _id: null, total: { $sum: '$amount' } } },
     ]),
   ]);
@@ -46,7 +46,7 @@ async function liveDeposits(_req, res) {
 }
 
 async function globalCommunity(_req, res) {
-  const users = await User.find({ isJoined: true })
+  const users = await User.find({ isJoined: true, excludeFromGlobalStats: { $ne: true } })
     .select('userId name country joiningAmount joinedAt createdAt')
     .sort({ joinedAt: -1 })
     .limit(100);

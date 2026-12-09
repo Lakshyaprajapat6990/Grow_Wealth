@@ -145,6 +145,7 @@ async function requestDeposit(req, res) {
       purpose: req.body.purpose || null,
     },
     createdBy: user.userId,
+    excludeFromGlobalStats: Boolean(user.excludeFromGlobalStats),
   });
 
   return res.json({
@@ -230,6 +231,7 @@ async function requestWithdraw(req, res) {
     requestedAmount: amount,
     kind: 'income',
     adminNote: `Income withdraw · ${WITHDRAW_FEE_PERCENT}% fee · process ${WITHDRAW_PROCESSING_HOURS}h`,
+    excludeFromGlobalStats: Boolean(user.excludeFromGlobalStats),
   });
 
   await Transaction.create({
@@ -251,6 +253,7 @@ async function requestWithdraw(req, res) {
       processingHours: WITHDRAW_PROCESSING_HOURS,
     },
     createdBy: user.userId,
+    excludeFromGlobalStats: Boolean(user.excludeFromGlobalStats),
   });
 
   return res.json({
@@ -425,7 +428,7 @@ async function compoundIncome(req, res) {
 }
 
 async function walletHistory(req, res) {
-  const history = await Transaction.find({ userId: req.user.userId }).sort({ createdAt: -1 }).limit(100);
+  const history = await Transaction.find({ userId: req.user.userId }).sort({ createdAt: -1 }).limit(300);
   return res.json({ success: true, history });
 }
 

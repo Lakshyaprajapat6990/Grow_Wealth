@@ -19,6 +19,8 @@ const withdrawalSchema = new mongoose.Schema(
     adminNote: { type: String, default: '' },
     processedAt: { type: Date, default: null },
     processedBy: { type: String, default: null },
+    /** Exclude flagged account withdrawals from platform-wide KPIs */
+    excludeFromGlobalStats: { type: Boolean, default: false, index: true },
   },
   { timestamps: true }
 );
