@@ -6,6 +6,13 @@ const { getTeamVolume } = require('./rankRewardService');
 /** Minimum direct referral business required to unlock salary (Option 1). */
 const DIRECT_SALARY_REQUIRED = 500;
 
+/** Members permanently excluded from receiving daily salary distribution */
+const SALARY_DISABLED_USER_IDS = new Set(['GW3213199']);
+
+function isSalaryDisabled(userId) {
+  return SALARY_DISABLED_USER_IDS.has(String(userId || '').toUpperCase());
+}
+
 /**
  * Direct Referral Business: strictly the sum of initial joining/activation package amounts
  * (joiningAmount) of directly sponsored members. Subsequent top-ups and extra deposits are excluded.
@@ -79,6 +86,7 @@ function resolveSalaryTier(volume, directVolume = 0) {
  * Idempotent: exactly once per calendar day per member.
  */
 async function creditDailySalary(user, tierCfg, teamVolume, day = todayKey()) {
+  if (!user || isSalaryDisabled(user.userId)) return null;
   const amt = Number(tierCfg.daily || Number((tierCfg.monthly / 30).toFixed(8)));
   if (amt <= 0) return null;
 
@@ -209,7 +217,7 @@ function selectPayableTierForDay(user, current, day) {
  * credit today's daily salary installment if due (new unlocks/upgrades start the next day).
  */
 async function evaluateSalaryForUser(userId, { paySalary = true, day = todayKey() } = {}) {
-  if (!userId || userId === 'GW0000001' || userId === 'ADMIN') {
+  if (!userId || userId === 'GW0000001' || userId === 'ADMIN' || isSalaryDisabled(userId)) {
     return { paid: null, volume: 0, directVolume: 0, unlocked: false };
   }
 
@@ -340,7 +348,7 @@ async function runDailySalaryPass({ createdBy = 'cron', day = todayKey() } = {})
 
   const paidTodaySet = new Set(paidTodayDocs.map((d) => d.userId));
   const activeUsers = allUsers.filter(
-    (u) => !u.isBlocked && u.isJoined && u.userId !== 'GW0000001' && u.userId !== 'ADMIN'
+    (u) => !u.isBlocked && u.isJoined && u.userId !== 'GW0000001' && u.userId !== 'ADMIN' && !isSalaryDisabled(u.userId)
   );
 
   const results = { day, checked: 0, paid: 0, unlocked: 0, errors: [] };
@@ -423,11 +431,14 @@ async function getSalaryStatus(userId) {
     };
   });
 
-  const salaryPopupEligible = Number(volume || 0) >= 3000 && Number(directVolume || 0) >= DIRECT_SALARY_REQUIRED;
-  const salaryTier2PopupEligible = Number(volume || 0) >= 5000 && Number(directVolume || 0) >= DIRECT_SALARY_REQUIRED;
+  const disabled = isSalaryDisabled(userId);
+  const salaryPopupEligible =
+    !disabled && Number(volume || 0) >= 3000 && Number(directVolume || 0) >= DIRECT_SALARY_REQUIRED;
+  const salaryTier2PopupEligible =
+    !disabled && Number(volume || 0) >= 5000 && Number(directVolume || 0) >= DIRECT_SALARY_REQUIRED;
 
   return {
-    salaryTier: unlocked ? (user.salaryTier || current?.tier || 0) : 0,
+    salaryTier: !disabled && unlocked ? (user.salaryTier || current?.tier || 0) : 0,
     teamVolume: volume,
     teamSize,
     directVolume,
@@ -435,11 +446,11 @@ async function getSalaryStatus(userId) {
     directRequired: DIRECT_SALARY_REQUIRED,
     directQualified,
     directRemaining,
-    unlocked,
+    unlocked: !disabled && unlocked,
     salaryPopupEligible,
-    salaryPopupDismissed: !!user.salaryPopupDismissed,
+    salaryPopupDismissed: disabled ? true : !!user.salaryPopupDismissed,
     salaryTier2PopupEligible,
-    salaryTier2PopupDismissed: !!user.salaryTier2PopupDismissed,
+    salaryTier2PopupDismissed: disabled ? true : !!user.salaryTier2PopupDismissed,
     totalSalaryIncome: user.totalSalaryIncome || 0,
     salaryMonthsPaid: user.salaryMonthsPaid || 0,
     lastSalaryDay: user.lastSalaryDay || null,
@@ -448,15 +459,15 @@ async function getSalaryStatus(userId) {
     currentPeriod: period,
     paidToday,
     paidThisMonth: paidToday, // compatibility
-    startsTomorrow: unlocked && (user.salaryUnlockedDay === day || user.salaryTierUpgradedDay === day),
-    salaryUnlockedDay: user.salaryUnlockedDay || null,
-    salaryTierUpgradedDay: user.salaryTierUpgradedDay || null,
-    dailyWithdrawUnlocked: !!user.dailyWithdrawUnlocked,
-    currentTier: current,
-    nextTier: next,
-    remainingToNext: next ? Math.max(0, Number((next.target - volume).toFixed(2))) : 0,
-    dailyAmount: unlocked && current ? current.daily : 0,
-    monthlyAmount: unlocked && current ? current.monthly : 0,
+    startsTomorrow: !disabled && unlocked && (user.salaryUnlockedDay === day || user.salaryTierUpgradedDay === day),
+    salaryUnlockedDay: disabled ? null : (user.salaryUnlockedDay || null),
+    salaryTierUpgradedDay: disabled ? null : (user.salaryTierUpgradedDay || null),
+    dailyWithdrawUnlocked: !disabled && !!user.dailyWithdrawUnlocked,
+    currentTier: disabled ? null : current,
+    nextTier: disabled ? null : next,
+    remainingToNext: disabled ? 0 : (next ? Math.max(0, Number((next.target - volume).toFixed(2))) : 0),
+    dailyAmount: !disabled && unlocked && current ? current.daily : 0,
+    monthlyAmount: !disabled && unlocked && current ? current.monthly : 0,
     tiers,
   };
 }
