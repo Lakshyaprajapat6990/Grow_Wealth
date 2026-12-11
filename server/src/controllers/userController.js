@@ -115,6 +115,8 @@ async function getDashboardSummary(req, res) {
       salaryTier2PopupDismissed: !!u.salaryTier2PopupDismissed,
       rankPopupEligible: Number(rank?.currentRank || 0) >= 1,
       rankPopupDismissed: !!u.rankPopupDismissed,
+      customPopupTitle: u.customPopupTitle || '',
+      customPopupMessage: u.customPopupMessage || '',
       remainingToNextRank: rank?.remainingToNext || 0,
       nextRank: rank?.nextRank || null,
       ranks: rank?.ranks || [],
@@ -153,6 +155,14 @@ async function dismissRankPopup(req, res) {
   return res.json({ success: true, message: 'Rank popup dismissed' });
 }
 
+async function dismissCustomPopup(req, res) {
+  await User.updateOne(
+    { userId: req.user.userId },
+    { $set: { customPopupTitle: '', customPopupMessage: '' } }
+  );
+  return res.json({ success: true, message: 'Popup dismissed' });
+}
+
 module.exports = {
   getProfile,
   getDirectTeam,
@@ -163,4 +173,5 @@ module.exports = {
   dismissSalaryPopup,
   dismissSalaryTier2Popup,
   dismissRankPopup,
+  dismissCustomPopup,
 };

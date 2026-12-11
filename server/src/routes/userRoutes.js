@@ -9,6 +9,7 @@ const {
   dismissSalaryPopup,
   dismissSalaryTier2Popup,
   dismissRankPopup,
+  dismissCustomPopup,
 } = require('../controllers/userController');
 const { protect } = require('../middleware/authMiddleware');
 
@@ -18,6 +19,7 @@ router.get('/dashboard/summary', protect, getDashboardSummary);
 router.post('/salary-popup/dismiss', protect, dismissSalaryPopup);
 router.post('/salary-tier2-popup/dismiss', protect, dismissSalaryTier2Popup);
 router.post('/rank-popup/dismiss', protect, dismissRankPopup);
+router.post('/custom-popup/dismiss', protect, dismissCustomPopup);
 router.get('/rank-status', protect, getMyRankStatus);
 router.get('/salary-status', protect, getMySalaryStatus);
 router.get('/direct-team/:userId', protect, getDirectTeam);

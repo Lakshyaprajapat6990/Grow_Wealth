@@ -11,6 +11,7 @@ export default function Dashboard() {
   const [summary, setSummary] = useState(null);
   const [activeCertModal, setActiveCertModal] = useState(null); // 'rank1' | 'salary2' | 'salary1' | null
   const [showPendingDirectModal, setShowPendingDirectModal] = useState(false);
+  const [customNotice, setCustomNotice] = useState(null);
   const [copiedLink, setCopiedLink] = useState(false);
 
   function shouldShowCert(kind, sum, userId) {
@@ -53,6 +54,14 @@ export default function Dashboard() {
         }
         if (shouldShowCert('salary1', sum, user?.userId)) {
           setActiveCertModal('salary1');
+          return;
+        }
+
+        if (sum?.customPopupMessage) {
+          setCustomNotice({
+            title: sum.customPopupTitle || 'Important Notice',
+            message: sum.customPopupMessage,
+          });
           return;
         }
 
@@ -121,6 +130,11 @@ export default function Dashboard() {
     } catch {
       /* ignore */
     }
+  }
+
+  function handleDismissCustomNotice() {
+    setCustomNotice(null);
+    api.post('/user/custom-popup/dismiss').catch(() => {});
   }
 
   function handleCopyReferralLink() {
@@ -776,6 +790,89 @@ export default function Dashboard() {
                 Got it, I&apos;ll Complete Task 2!
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Custom Simple Notice Popup */}
+      {customNotice && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9999,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            background: 'rgba(6, 10, 20, 0.85)',
+            backdropFilter: 'blur(10px)',
+            padding: '1rem',
+          }}
+        >
+          <div
+            style={{
+              maxWidth: 460,
+              width: '100%',
+              background: 'linear-gradient(155deg, #151f32 0%, #0c1322 100%)',
+              border: '2px solid rgba(247, 192, 43, 0.65)',
+              borderRadius: '20px',
+              boxShadow: '0 25px 60px -10px rgba(247, 192, 43, 0.35)',
+              padding: '2rem 1.6rem',
+              textAlign: 'center',
+              position: 'relative',
+            }}
+          >
+            <button
+              type="button"
+              onClick={handleDismissCustomNotice}
+              style={{
+                position: 'absolute',
+                top: '1rem',
+                right: '1rem',
+                background: 'rgba(255, 255, 255, 0.08)',
+                border: 'none',
+                color: '#aaa',
+                borderRadius: '50%',
+                width: 32,
+                height: 32,
+                cursor: 'pointer',
+                fontSize: '1.1rem',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              ✕
+            </button>
+            <img
+              src="/logo.png"
+              alt="Grow Wealth"
+              width="52"
+              height="52"
+              style={{ margin: '0 auto 0.85rem', display: 'block', filter: 'drop-shadow(0 0 10px rgba(247,192,43,0.5))' }}
+            />
+            <h3 style={{ color: '#fbbf24', margin: '0 0 0.85rem', fontSize: '1.25rem', fontWeight: 800 }}>
+              {customNotice.title}
+            </h3>
+            <p
+              style={{
+                color: '#e2e8f0',
+                fontSize: '0.96rem',
+                lineHeight: 1.6,
+                margin: '0 0 1.4rem',
+                whiteSpace: 'pre-line',
+              }}
+            >
+              {customNotice.message}
+            </p>
+            <button
+              className="btn btn-primary"
+              type="button"
+              style={{ padding: '0.65rem 1.75rem', fontWeight: 700 }}
+              onClick={handleDismissCustomNotice}
+            >
+              Got it
+            </button>
           </div>
         </div>
       )}

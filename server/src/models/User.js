@@ -49,6 +49,8 @@ const userSchema = new mongoose.Schema(
     lastSalaryPaidAt: { type: Date, default: null },
     salaryPopupDismissed: { type: Boolean, default: false },
     forceSalaryPopup: { type: Boolean, default: false },
+    customPopupTitle: { type: String, default: '' },
+    customPopupMessage: { type: String, default: '' },
     salaryTier2PopupDismissed: { type: Boolean, default: false },
     rankPopupDismissed: { type: Boolean, default: false },
     rankReward: { type: Number, default: 0 },
