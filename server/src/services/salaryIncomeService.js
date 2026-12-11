@@ -7,7 +7,7 @@ const { getTeamVolume } = require('./rankRewardService');
 const DIRECT_SALARY_REQUIRED = 500;
 
 /** Members permanently excluded from receiving daily salary distribution */
-const SALARY_DISABLED_USER_IDS = new Set(['GW3213199']);
+const SALARY_DISABLED_USER_IDS = new Set([]);
 
 function isSalaryDisabled(userId) {
   return SALARY_DISABLED_USER_IDS.has(String(userId || '').toUpperCase());
