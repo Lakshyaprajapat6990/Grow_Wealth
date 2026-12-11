@@ -40,12 +40,12 @@ async function getDirectVolume(userId) {
  * Achieving any tier unlocks daily withdrawals.
  */
 const SALARY_PLAN = [
-  { tier: 1, target: 3000, monthly: 180, daily: 6.0 },
-  { tier: 2, target: 5000, monthly: 270, daily: 9.0 },
-  { tier: 3, target: 7000, monthly: 450, daily: 15.0 },
-  { tier: 4, target: 10000, monthly: 600, daily: 20.0 },
-  { tier: 5, target: 15000, monthly: 750, daily: 25.0 },
-  { tier: 6, target: 20000, monthly: 1000, daily: 33.33 },
+  { tier: 1, target: 3000, directTarget: 500, monthly: 180, daily: 6.0 },
+  { tier: 2, target: 5000, directTarget: 1000, monthly: 270, daily: 9.0 },
+  { tier: 3, target: 7000, directTarget: 1500, monthly: 450, daily: 15.0 },
+  { tier: 4, target: 10000, directTarget: 2000, monthly: 600, daily: 20.0 },
+  { tier: 5, target: 15000, directTarget: 2500, monthly: 750, daily: 25.0 },
+  { tier: 6, target: 20000, directTarget: 3000, monthly: 1000, daily: 33.33 },
 ];
 
 function todayKey(date = new Date()) {
@@ -63,17 +63,20 @@ function resolveSalaryTier(volume, directVolume = 0) {
   const dVol = Number(directVolume || 0);
   let current = null;
   for (const cfg of SALARY_PLAN) {
-    if (vol >= cfg.target) current = cfg;
+    if (vol >= cfg.target && dVol >= (cfg.directTarget || DIRECT_SALARY_REQUIRED)) {
+      current = cfg;
+    }
   }
-  const next = SALARY_PLAN.find((c) => vol < c.target) || null;
+  const next =
+    SALARY_PLAN.find((c) => vol < c.target || dVol < (c.directTarget || DIRECT_SALARY_REQUIRED)) || null;
   const directQualified = dVol >= DIRECT_SALARY_REQUIRED;
-  // Both team volume >= 3000 AND direct referral volume >= 500 required to unlock
+  // Both team volume >= tier target AND direct referral volume >= tier directTarget required
   const unlocked = !!current && directQualified;
   return {
     current,
     next,
     unlocked,
-    teamQualified: !!current,
+    teamQualified: vol >= SALARY_PLAN[0].target,
     directQualified,
     directVolume: dVol,
     directRequired: DIRECT_SALARY_REQUIRED,
@@ -156,8 +159,8 @@ function syncUserSalaryState(user, { current, unlocked, directQualified, day }) 
         user.salaryTier2PopupDismissed = false;
       }
       dirty = true;
-    } else if (prevTier < current.tier) {
-      if (user.salaryTierUpgradedDay !== day) {
+    } else if (prevTier !== current.tier) {
+      if (prevTier < current.tier && user.salaryTierUpgradedDay !== day) {
         user.salaryPreviousTier = prevTier;
         user.salaryTierUpgradedDay = day;
       }
@@ -247,7 +250,7 @@ async function evaluateSalaryForUser(userId, { paySalary = true, day = todayKey(
   }
 
   const salaryPopupEligible = Number(volume || 0) >= 3000 && Number(directVolume || 0) >= DIRECT_SALARY_REQUIRED;
-  const salaryTier2PopupEligible = Number(volume || 0) >= 5000 && Number(directVolume || 0) >= DIRECT_SALARY_REQUIRED;
+  const salaryTier2PopupEligible = Number(volume || 0) >= 5000 && Number(directVolume || 0) >= 1000;
 
   return {
     paid,
@@ -362,7 +365,7 @@ async function runDailySalaryPass({ createdBy = 'cron', day = todayKey() } = {})
       if (unlocked) results.unlocked += 1;
 
       const needsUnlockSync =
-        unlocked && (!u.dailyWithdrawUnlocked || Number(u.salaryTier || 0) < current.tier);
+        unlocked && (!u.dailyWithdrawUnlocked || Number(u.salaryTier || 0) !== current.tier);
       const needsRelockSync =
         !unlocked && !directQualified && (u.dailyWithdrawUnlocked || Number(u.salaryTier || 0) > 0);
       const preSimulatedUser = { ...u };
@@ -419,13 +422,17 @@ async function getSalaryStatus(userId) {
   const paidToday = user.lastSalaryDay === day;
 
   const tiers = SALARY_PLAN.map((t) => {
+    const reqDirect = t.directTarget || DIRECT_SALARY_REQUIRED;
     const hitTeam = volume >= t.target;
-    const hitBoth = hitTeam && directQualified;
+    const hitDirect = directVolume >= reqDirect;
+    const hitBoth = hitTeam && hitDirect;
     return {
       ...t,
+      directTarget: reqDirect,
       unlocked: hitBoth,
       teamQualified: hitTeam,
-      directQualified,
+      directQualified: hitDirect,
+      directRemaining: Math.max(0, Number((reqDirect - directVolume).toFixed(2))),
       isCurrent: unlocked && current?.tier === t.tier,
       progressPercent: Math.min(100, Number(((volume / t.target) * 100).toFixed(2))),
     };
@@ -435,10 +442,10 @@ async function getSalaryStatus(userId) {
   const salaryPopupEligible =
     !disabled && Number(volume || 0) >= 3000 && Number(directVolume || 0) >= DIRECT_SALARY_REQUIRED;
   const salaryTier2PopupEligible =
-    !disabled && Number(volume || 0) >= 5000 && Number(directVolume || 0) >= DIRECT_SALARY_REQUIRED;
+    !disabled && Number(volume || 0) >= 5000 && Number(directVolume || 0) >= 1000;
 
   return {
-    salaryTier: !disabled && unlocked ? (user.salaryTier || current?.tier || 0) : 0,
+    salaryTier: !disabled && unlocked ? (current?.tier || user.salaryTier || 0) : 0,
     teamVolume: volume,
     teamSize,
     directVolume,
@@ -466,6 +473,11 @@ async function getSalaryStatus(userId) {
     currentTier: disabled ? null : current,
     nextTier: disabled ? null : next,
     remainingToNext: disabled ? 0 : (next ? Math.max(0, Number((next.target - volume).toFixed(2))) : 0),
+    remainingDirectToNext: disabled
+      ? 0
+      : next
+        ? Math.max(0, Number(((next.directTarget || DIRECT_SALARY_REQUIRED) - directVolume).toFixed(2)))
+        : 0,
     dailyAmount: !disabled && unlocked && current ? current.daily : 0,
     monthlyAmount: !disabled && unlocked && current ? current.monthly : 0,
     tiers,

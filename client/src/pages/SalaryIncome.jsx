@@ -123,11 +123,16 @@ export default function SalaryIncome() {
           style={{ padding: '1rem 1.25rem', marginBottom: '1rem', borderColor: 'rgba(247,192,43,0.35)' }}
         >
           <strong style={{ color: 'var(--accent)' }}>
-            Next: Tier {status.nextTier.tier} at ${status.nextTier.target.toLocaleString()} team business → $
+            Next: Tier {status.nextTier.tier} at ${status.nextTier.target.toLocaleString()} team business + $
+            {Number(status.nextTier.directTarget || status.nextTier.tier * 500).toLocaleString()} direct business → $
             {Number(status.nextTier.daily || status.nextTier.monthly / 30).toFixed(2)}/day (${status.nextTier.monthly}/mo)
           </strong>
           <p style={{ margin: '0.35rem 0 0', color: 'var(--text-muted)' }}>
-            Need ${Number(status.remainingToNext || 0).toFixed(2)} more team business. Paid daily while you stay qualified.
+            Need ${Number(status.remainingToNext || 0).toFixed(2)} more team business
+            {Number(status.remainingDirectToNext || 0) > 0
+              ? ` and $${Number(status.remainingDirectToNext).toFixed(2)} more direct business`
+              : ''}
+            . Paid daily while you stay qualified.
           </p>
         </div>
       )}
@@ -164,8 +169,8 @@ export default function SalaryIncome() {
                 } else if (t.unlocked) {
                   badgeText = 'Qualified';
                   badgeColor = '#fbbf24';
-                } else if (t.teamQualified && !isDirectOk) {
-                  badgeText = 'Needs $500 Direct';
+                } else if (t.teamQualified && !t.directQualified) {
+                  badgeText = `Needs $${Number(t.directRemaining || 0).toFixed(0)} Direct`;
                   badgeColor = '#f59e0b';
                 }
 
@@ -176,7 +181,11 @@ export default function SalaryIncome() {
                       {t.tier === 6 ? ' (Top)' : ''}
                     </td>
                     <td>${t.target.toLocaleString()}</td>
-                    <td>${directReq} USDT</td>
+                    <td>
+                      {t.tier === 1
+                        ? `$${Number(t.directTarget || directReq).toLocaleString()} USDT`
+                        : `Next $500 USDT ($${Number(t.directTarget || t.tier * 500).toLocaleString()} total)`}
+                    </td>
                     <td style={{ color: '#4ade80', fontWeight: 'bold' }}>
                       ${Number(t.daily || t.monthly / 30).toFixed(2)} USDT / day
                     </td>
