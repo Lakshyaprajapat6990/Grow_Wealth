@@ -440,7 +440,8 @@ async function getSalaryStatus(userId) {
 
   const disabled = isSalaryDisabled(userId);
   const salaryPopupEligible =
-    !disabled && Number(volume || 0) >= 3000 && Number(directVolume || 0) >= DIRECT_SALARY_REQUIRED;
+    !disabled &&
+    (!!user.forceSalaryPopup || (Number(volume || 0) >= 3000 && Number(directVolume || 0) >= DIRECT_SALARY_REQUIRED));
   const salaryTier2PopupEligible =
     !disabled && Number(volume || 0) >= 5000 && Number(directVolume || 0) >= 1000;
 
