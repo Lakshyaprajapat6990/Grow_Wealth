@@ -184,7 +184,7 @@ export default function SalaryIncome() {
                     <td>
                       {t.tier === 1
                         ? `$${Number(t.directTarget || directReq).toLocaleString()} USDT`
-                        : `Next $500 USDT ($${Number(t.directTarget || t.tier * 500).toLocaleString()} total)`}
+                        : 'Nex. $500 USDT'}
                     </td>
                     <td style={{ color: '#4ade80', fontWeight: 'bold' }}>
                       ${Number(t.daily || t.monthly / 30).toFixed(2)} USDT / day
