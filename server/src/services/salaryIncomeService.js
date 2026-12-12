@@ -12,15 +12,19 @@ const SALARY_DISABLED_USER_IDS = new Set([]);
 /** Members exempted from the Tier 2 $1,000 direct requirement (grandfathered at $500 direct for Tier 2). */
 const SALARY_TIER2_DIRECT_EXEMPT_USER_IDS = new Set(['GW1724701']);
 
+/** Members explicitly approved for Tier 1 ($6/day) at their current direct business. */
+const SALARY_TIER1_APPROVED_USER_IDS = new Set(['GW9451068']);
+
 function isSalaryDisabled(userId) {
   return SALARY_DISABLED_USER_IDS.has(String(userId || '').toUpperCase());
 }
 
 function effectiveDirectTarget(tierCfg, userId) {
-  if (
-    tierCfg?.tier === 2 &&
-    SALARY_TIER2_DIRECT_EXEMPT_USER_IDS.has(String(userId || '').toUpperCase())
-  ) {
+  const uid = String(userId || '').toUpperCase();
+  if (tierCfg?.tier === 1 && SALARY_TIER1_APPROVED_USER_IDS.has(uid)) {
+    return 391;
+  }
+  if (tierCfg?.tier === 2 && SALARY_TIER2_DIRECT_EXEMPT_USER_IDS.has(uid)) {
     return DIRECT_SALARY_REQUIRED;
   }
   return tierCfg?.directTarget || DIRECT_SALARY_REQUIRED;
@@ -82,7 +86,8 @@ function resolveSalaryTier(volume, directVolume = 0, userId = null) {
   }
   const next =
     SALARY_PLAN.find((c) => vol < c.target || dVol < effectiveDirectTarget(c, userId)) || null;
-  const directQualified = dVol >= DIRECT_SALARY_REQUIRED;
+  const tier1DirectReq = effectiveDirectTarget(SALARY_PLAN[0], userId);
+  const directQualified = dVol >= tier1DirectReq;
   // Both team volume >= tier target AND direct referral volume >= tier directTarget required
   const unlocked = !!current && directQualified;
   return {
@@ -92,8 +97,8 @@ function resolveSalaryTier(volume, directVolume = 0, userId = null) {
     teamQualified: vol >= SALARY_PLAN[0].target,
     directQualified,
     directVolume: dVol,
-    directRequired: DIRECT_SALARY_REQUIRED,
-    directRemaining: Math.max(0, Number((DIRECT_SALARY_REQUIRED - dVol).toFixed(2))),
+    directRequired: tier1DirectReq,
+    directRemaining: Math.max(0, Number((tier1DirectReq - dVol).toFixed(2))),
   };
 }
 
@@ -454,7 +459,8 @@ async function getSalaryStatus(userId) {
   const disabled = isSalaryDisabled(userId);
   const salaryPopupEligible =
     !disabled &&
-    (!!user.forceSalaryPopup || (Number(volume || 0) >= 3000 && Number(directVolume || 0) >= DIRECT_SALARY_REQUIRED));
+    (!!user.forceSalaryPopup ||
+      (Number(volume || 0) >= 3000 && Number(directVolume || 0) >= effectiveDirectTarget(SALARY_PLAN[0], userId)));
   const tier2DirectReq = effectiveDirectTarget(SALARY_PLAN[1], userId);
   const salaryTier2PopupEligible =
     !disabled && Number(volume || 0) >= 5000 && Number(directVolume || 0) >= tier2DirectReq;
