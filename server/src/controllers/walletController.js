@@ -13,6 +13,7 @@ const WITHDRAW_FEE_PERCENT = Number(process.env.WITHDRAW_FEE_PERCENT || 10);
 /** Fund Balance refund / principal exit fee */
 const FUND_REFUND_FEE_PERCENT = Number(process.env.FUND_REFUND_FEE_PERCENT || 20);
 const DAILY_WITHDRAW_LIMIT = Number(process.env.DAILY_WITHDRAW_LIMIT || 2);
+const WEEKLY_DIRECT_REQUIRED = Number(process.env.WEEKLY_DIRECT_REQUIRED || 20);
 const WITHDRAW_PROCESSING_HOURS = process.env.WITHDRAW_PROCESSING_HOURS || '24-48';
 const MIN_DEPOSIT = Number(process.env.MIN_DEPOSIT || 1);
 const MAX_DEPOSIT = Number(process.env.MAX_DEPOSIT || 50000);
@@ -50,6 +51,50 @@ async function assertWithinDailyWithdrawLimit(userId) {
   }
 }
 
+function getUtcMondayStart(now = new Date()) {
+  const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const diffToMonday = (d.getUTCDay() + 6) % 7;
+  d.setUTCDate(d.getUTCDate() - diffToMonday);
+  return d;
+}
+
+async function getWeeklyDirectBusiness(userId, now = new Date()) {
+  const weekStart = getUtcMondayStart(now);
+  const directs = await User.find({
+    sponsorId: userId,
+    role: { $ne: 'admin' },
+    isJoined: true,
+    joinedAt: { $gte: weekStart },
+  })
+    .select('joiningAmount isJoined')
+    .lean();
+
+  const achieved = directs.reduce((sum, u) => {
+    const amt = Number(u.joiningAmount ?? (u.isJoined ? 10 : 0));
+    return sum + (amt > 0 ? amt : 0);
+  }, 0);
+
+  const rounded = Number(achieved.toFixed(2));
+  return {
+    weekStart: weekStart.toISOString(),
+    required: WEEKLY_DIRECT_REQUIRED,
+    achieved: rounded,
+    remaining: Math.max(0, Number((WEEKLY_DIRECT_REQUIRED - rounded).toFixed(2))),
+    qualified: rounded >= WEEKLY_DIRECT_REQUIRED,
+  };
+}
+
+async function assertWeeklyDirectTargetMet(userId) {
+  const status = await getWeeklyDirectBusiness(userId);
+  if (!status.qualified) {
+    const err = new Error(
+      `Weekly direct business target not met. You need $${status.required.toFixed(2)} in new Direct Referral Business this week (since Monday UTC). Completed: $${status.achieved.toFixed(2)}, Remaining: $${status.remaining.toFixed(2)}.`
+    );
+    err.status = 400;
+    throw err;
+  }
+}
+
 /** Income + principal (fund). Leader incentive is never withdrawable. */
 function withdrawableBalance(u) {
   const income = Number(u.incomeBalance || 0);
@@ -63,6 +108,7 @@ async function getWalletInfo(req, res) {
   const principal = Number(u.fundBalance || 0);
   const gift = Number(u.leaderIncentiveAmount || 0);
   const isRefundExempt = FULL_REFUND_EXEMPT_USER_IDS.has(String(u.userId || '').toUpperCase());
+  const weeklyDirectTarget = await getWeeklyDirectBusiness(u.userId);
   return res.json({
     success: true,
     /** Display Fund Balance includes locked gift. */
@@ -92,6 +138,7 @@ async function getWalletInfo(req, res) {
     leaderIncentiveActive: !!u.leaderIncentiveActive,
     dailyWithdrawUnlocked: !!u.dailyWithdrawUnlocked,
     salaryTier: u.salaryTier || 0,
+    weeklyDirectTarget,
   });
 }
 
@@ -197,6 +244,7 @@ async function requestWithdraw(req, res) {
   // Max DAILY_WITHDRAW_LIMIT (2) withdrawal requests per UTC day for all members
   try {
     await assertWithinDailyWithdrawLimit(user.userId);
+    await assertWeeklyDirectTargetMet(user.userId);
   } catch (e) {
     return res.status(e.status || 400).json({ success: false, message: e.message });
   }
@@ -296,6 +344,7 @@ async function requestFundRefund(req, res) {
 
   try {
     await assertWithinDailyWithdrawLimit(user.userId);
+    await assertWeeklyDirectTargetMet(user.userId);
   } catch (e) {
     return res.status(e.status || 400).json({ success: false, message: e.message });
   }

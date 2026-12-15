@@ -64,6 +64,7 @@ export default function RefundFund() {
   const totalDeductions = Number((feePreview + totalRoi).toFixed(2));
   const netPreview = Number(Math.max(0, amt - totalDeductions).toFixed(2));
   const isTooLow = amt > 0 && amt <= totalDeductions;
+  const weeklyTarget = info?.weeklyDirectTarget;
 
   return (
     <div>
@@ -77,6 +78,33 @@ export default function RefundFund() {
       <form className="card" style={{ padding: '1.25rem', maxWidth: 520 }} onSubmit={submit}>
         {err && <div className="alert alert-error">{err}</div>}
         {msg && <div className="alert alert-success">{msg}</div>}
+
+        {weeklyTarget && (
+          <div
+            className="alert"
+            style={{
+              marginBottom: '1rem',
+              background: weeklyTarget.qualified ? 'rgba(74, 222, 128, 0.1)' : 'rgba(245, 158, 11, 0.12)',
+              borderColor: weeklyTarget.qualified ? 'rgba(74, 222, 128, 0.4)' : 'rgba(245, 158, 11, 0.45)',
+              color: weeklyTarget.qualified ? '#4ade80' : '#fbbf24',
+              fontSize: '0.88rem',
+            }}
+          >
+            {weeklyTarget.qualified ? (
+              <>
+                ✓ Weekly Direct Target Met: <strong>${weeklyTarget.achieved.toFixed(2)}</strong> / $
+                {weeklyTarget.required.toFixed(2)} (this week since Monday)
+              </>
+            ) : (
+              <>
+                ⚠️ <strong>Weekly Direct Target Required:</strong> ${weeklyTarget.achieved.toFixed(2)} / $
+                {weeklyTarget.required.toFixed(2)} — Complete{' '}
+                <strong>${weeklyTarget.remaining.toFixed(2)}</strong> more in new Direct Referral Business this
+                week (resets every Monday) to withdraw.
+              </>
+            )}
+          </div>
+        )}
 
         <p style={{ color: deductRoi ? 'var(--warning)' : '#4ade80', fontSize: '0.9rem', lineHeight: 1.5 }}>
           {deductRoi ? (
