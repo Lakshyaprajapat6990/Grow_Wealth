@@ -173,6 +173,7 @@ function syncUserSalaryState(user, { current, unlocked, directQualified, day }) 
       user.salaryUnlockedDay = day;
       user.salaryTierUpgradedDay = null;
       user.salaryPreviousTier = 0;
+      user.salaryPopupDismissed = false;
       if (current.tier >= 2) {
         user.salaryTier2PopupDismissed = false;
       }
@@ -201,6 +202,23 @@ function syncUserSalaryState(user, { current, unlocked, directQualified, day }) 
   }
 
   return dirty;
+}
+
+/** Send in-app notification when a member unlocks Tier 1 Salary for the first time. */
+async function notifyTier1Unlock(user, current) {
+  if (!user?.userId || !current || current.tier < 1) return;
+  try {
+    await Notification.create({
+      userId: user.userId,
+      title: '🏆 Certificate of Achievement — Salary Achiever (Tier 1)!',
+      message: `Congratulations ${user.name} (${user.userId})! You achieved Salary Tier ${current.tier} ($${Number(current.daily).toFixed(2)} USDT/day · $${current.monthly}/month) and 24/7 Daily Withdrawals are now unlocked. Daily salary payouts start tomorrow.`,
+      isRead: false,
+      isGlobal: false,
+      createdBy: 'system',
+    });
+  } catch (err) {
+    console.error('[salary tier1 notification]', err.message);
+  }
 }
 
 /** Send in-app notification when a member unlocks Tier 2 (2nd Salary) for the first time in a climb. */
@@ -254,6 +272,9 @@ async function evaluateSalaryForUser(userId, { paySalary = true, day = todayKey(
   const prevTierBeforeSync = Number(user.salaryTier || 0);
   if (syncUserSalaryState(user, { current, unlocked, directQualified, day })) {
     await user.save();
+    if (unlocked && prevTierBeforeSync === 0 && current?.tier >= 1) {
+      await notifyTier1Unlock(user, current);
+    }
     if (unlocked && prevTierBeforeSync < 2 && current?.tier >= 2) {
       await notifyTier2Unlock(user, current);
     }
@@ -404,6 +425,9 @@ async function runDailySalaryPass({ createdBy = 'cron', day = todayKey() } = {})
       const prevTierBeforeSync = Number(userDoc.salaryTier || 0);
       if (syncUserSalaryState(userDoc, { current, unlocked, directQualified, day })) {
         await userDoc.save();
+        if (unlocked && prevTierBeforeSync === 0 && current?.tier >= 1) {
+          await notifyTier1Unlock(userDoc, current);
+        }
         if (unlocked && prevTierBeforeSync < 2 && current?.tier >= 2) {
           await notifyTier2Unlock(userDoc, current);
         }
