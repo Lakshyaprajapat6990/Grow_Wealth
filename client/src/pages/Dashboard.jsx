@@ -12,6 +12,7 @@ export default function Dashboard() {
   const [activeCertModal, setActiveCertModal] = useState(null); // 'rank1' | 'salary2' | 'salary1' | null
   const [showPendingDirectModal, setShowPendingDirectModal] = useState(false);
   const [customNotice, setCustomNotice] = useState(null);
+  const [showWeeklyNotice, setShowWeeklyNotice] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
   function shouldShowCert(kind, sum, userId) {
@@ -62,6 +63,11 @@ export default function Dashboard() {
             title: sum.customPopupTitle || 'Important Notice',
             message: sum.customPopupMessage,
           });
+          return;
+        }
+
+        if (sum?.weeklyDirectNoticeEligible) {
+          setShowWeeklyNotice(true);
           return;
         }
 
@@ -135,6 +141,11 @@ export default function Dashboard() {
   function handleDismissCustomNotice() {
     setCustomNotice(null);
     api.post('/user/custom-popup/dismiss').catch(() => {});
+  }
+
+  function handleDismissWeeklyNotice() {
+    setShowWeeklyNotice(false);
+    api.post('/user/weekly-direct-notice/dismiss').catch(() => {});
   }
 
   function handleCopyReferralLink() {
@@ -870,6 +881,115 @@ export default function Dashboard() {
               type="button"
               style={{ padding: '0.65rem 1.75rem', fontWeight: 700 }}
               onClick={handleDismissCustomNotice}
+            >
+              Got it
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Global Weekly $20 Direct Target Policy Popup */}
+      {showWeeklyNotice && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9999,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            background: 'rgba(6, 10, 20, 0.85)',
+            backdropFilter: 'blur(10px)',
+            padding: '1rem',
+          }}
+        >
+          <div
+            style={{
+              maxWidth: 480,
+              width: '100%',
+              background: 'linear-gradient(155deg, #151f32 0%, #0c1322 100%)',
+              border: '2px solid rgba(247, 192, 43, 0.65)',
+              borderRadius: '20px',
+              boxShadow: '0 25px 60px -10px rgba(247, 192, 43, 0.35)',
+              padding: '2rem 1.6rem',
+              textAlign: 'center',
+              position: 'relative',
+            }}
+          >
+            <button
+              type="button"
+              onClick={handleDismissWeeklyNotice}
+              style={{
+                position: 'absolute',
+                top: '1rem',
+                right: '1rem',
+                background: 'rgba(255, 255, 255, 0.08)',
+                border: 'none',
+                color: '#aaa',
+                borderRadius: '50%',
+                width: 32,
+                height: 32,
+                cursor: 'pointer',
+                fontSize: '1.1rem',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              ✕
+            </button>
+            <img
+              src="/logo.png"
+              alt="Grow Wealth"
+              width="56"
+              height="56"
+              style={{ margin: '0 auto 0.85rem', display: 'block', filter: 'drop-shadow(0 0 10px rgba(247,192,43,0.5))' }}
+            />
+            <div
+              style={{
+                display: 'inline-block',
+                fontSize: '0.72rem',
+                fontWeight: 800,
+                letterSpacing: '0.08em',
+                color: '#fbbf24',
+                background: 'rgba(247, 192, 43, 0.14)',
+                border: '1px solid rgba(247, 192, 43, 0.45)',
+                padding: '0.25rem 0.75rem',
+                borderRadius: 999,
+                marginBottom: '0.75rem',
+              }}
+            >
+              IMPORTANT POLICY UPDATE · STARTS TOMORROW
+            </div>
+            <h3 style={{ color: '#fff', margin: '0 0 0.85rem', fontSize: '1.22rem', fontWeight: 800 }}>
+              Weekly $20 Direct Referral Target for Withdrawals
+            </h3>
+            <p style={{ color: '#cbd5e1', fontSize: '0.94rem', lineHeight: 1.6, margin: '0 0 1rem' }}>
+              Dear Member, starting <strong style={{ color: '#fbbf24' }}>tomorrow (2026-12-16)</strong>, every member must complete at least{' '}
+              <strong style={{ color: '#4ade80' }}>$20.00 USDT</strong> in <strong>new direct referral joining business every week</strong> to withdraw payments.
+            </p>
+            <div
+              style={{
+                background: 'rgba(255,255,255,0.04)',
+                border: '1px solid rgba(255,255,255,0.1)',
+                borderRadius: '12px',
+                padding: '0.85rem 1rem',
+                marginBottom: '1.25rem',
+                textAlign: 'left',
+                fontSize: '0.88rem',
+                lineHeight: 1.7,
+                color: '#e2e8f0',
+              }}
+            >
+              <div>• <strong>Weekly Target:</strong> $20.00 USDT from new direct referrals</div>
+              <div>• <strong>Reset Cycle:</strong> Every Monday (00:00 UTC)</div>
+              <div>• <strong>Effective From:</strong> Tomorrow (2026-12-16)</div>
+            </div>
+            <button
+              className="btn btn-primary"
+              type="button"
+              style={{ padding: '0.65rem 2rem', fontWeight: 700 }}
+              onClick={handleDismissWeeklyNotice}
             >
               Got it
             </button>

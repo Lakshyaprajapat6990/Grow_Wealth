@@ -14,6 +14,7 @@ const WITHDRAW_FEE_PERCENT = Number(process.env.WITHDRAW_FEE_PERCENT || 10);
 const FUND_REFUND_FEE_PERCENT = Number(process.env.FUND_REFUND_FEE_PERCENT || 20);
 const DAILY_WITHDRAW_LIMIT = Number(process.env.DAILY_WITHDRAW_LIMIT || 2);
 const WEEKLY_DIRECT_REQUIRED = Number(process.env.WEEKLY_DIRECT_REQUIRED || 20);
+const WEEKLY_DIRECT_START_AT = new Date(process.env.WEEKLY_DIRECT_START_AT || '2026-12-16T00:00:00.000Z');
 const WITHDRAW_PROCESSING_HOURS = process.env.WITHDRAW_PROCESSING_HOURS || '24-48';
 const MIN_DEPOSIT = Number(process.env.MIN_DEPOSIT || 1);
 const MAX_DEPOSIT = Number(process.env.MAX_DEPOSIT || 50000);
@@ -75,17 +76,21 @@ async function getWeeklyDirectBusiness(userId, now = new Date()) {
   }, 0);
 
   const rounded = Number(achieved.toFixed(2));
+  const active = now >= WEEKLY_DIRECT_START_AT;
   return {
+    active,
+    startsAt: WEEKLY_DIRECT_START_AT.toISOString(),
     weekStart: weekStart.toISOString(),
     required: WEEKLY_DIRECT_REQUIRED,
     achieved: rounded,
     remaining: Math.max(0, Number((WEEKLY_DIRECT_REQUIRED - rounded).toFixed(2))),
-    qualified: rounded >= WEEKLY_DIRECT_REQUIRED,
+    qualified: !active || rounded >= WEEKLY_DIRECT_REQUIRED,
   };
 }
 
 async function assertWeeklyDirectTargetMet(userId) {
   const status = await getWeeklyDirectBusiness(userId);
+  if (!status.active) return;
   if (!status.qualified) {
     const err = new Error(
       `Weekly direct business target not met. You need $${status.required.toFixed(2)} in new Direct Referral Business this week (since Monday UTC). Completed: $${status.achieved.toFixed(2)}, Remaining: $${status.remaining.toFixed(2)}.`

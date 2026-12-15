@@ -117,6 +117,7 @@ async function getDashboardSummary(req, res) {
       rankPopupDismissed: !!u.rankPopupDismissed,
       customPopupTitle: u.customPopupTitle || '',
       customPopupMessage: u.customPopupMessage || '',
+      weeklyDirectNoticeEligible: !u.weeklyDirectNoticeDismissed,
       remainingToNextRank: rank?.remainingToNext || 0,
       nextRank: rank?.nextRank || null,
       ranks: rank?.ranks || [],
@@ -163,6 +164,11 @@ async function dismissCustomPopup(req, res) {
   return res.json({ success: true, message: 'Popup dismissed' });
 }
 
+async function dismissWeeklyDirectNotice(req, res) {
+  await User.updateOne({ userId: req.user.userId }, { $set: { weeklyDirectNoticeDismissed: true } });
+  return res.json({ success: true, message: 'Weekly direct notice dismissed' });
+}
+
 module.exports = {
   getProfile,
   getDirectTeam,
@@ -174,4 +180,5 @@ module.exports = {
   dismissSalaryTier2Popup,
   dismissRankPopup,
   dismissCustomPopup,
+  dismissWeeklyDirectNotice,
 };
