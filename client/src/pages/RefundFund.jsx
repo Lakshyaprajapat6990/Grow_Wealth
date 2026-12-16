@@ -92,7 +92,7 @@ export default function RefundFund() {
           >
             {!weeklyTarget.active ? (
               <>
-                ℹ️ <strong>Starts Tomorrow (2026-12-16):</strong> Weekly <strong>${weeklyTarget.required.toFixed(2)}</strong>{' '}
+                ℹ️ <strong>Starts Sunday (2026-12-20):</strong> Weekly <strong>${weeklyTarget.required.toFixed(2)}</strong>{' '}
                 new Direct Referral Business target required for withdrawals (this week:{' '}
                 <strong>${weeklyTarget.achieved.toFixed(2)}</strong> / ${weeklyTarget.required.toFixed(2)}).
               </>
