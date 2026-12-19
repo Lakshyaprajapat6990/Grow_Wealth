@@ -14,7 +14,8 @@ const WITHDRAW_FEE_PERCENT = Number(process.env.WITHDRAW_FEE_PERCENT || 10);
 const FUND_REFUND_FEE_PERCENT = Number(process.env.FUND_REFUND_FEE_PERCENT || 20);
 const DAILY_WITHDRAW_LIMIT = Number(process.env.DAILY_WITHDRAW_LIMIT || 2);
 const WEEKLY_DIRECT_REQUIRED = Number(process.env.WEEKLY_DIRECT_REQUIRED || 20);
-const WEEKLY_DIRECT_START_AT = new Date(process.env.WEEKLY_DIRECT_START_AT || '2026-12-20T00:00:00.000Z');
+/** Weekly $20 direct gate is held off until explicitly enabled. */
+const WEEKLY_DIRECT_ENABLED = process.env.WEEKLY_DIRECT_ENABLED === 'true';
 const WITHDRAW_PROCESSING_HOURS = process.env.WITHDRAW_PROCESSING_HOURS || '24-48';
 const MIN_DEPOSIT = Number(process.env.MIN_DEPOSIT || 1);
 const MAX_DEPOSIT = Number(process.env.MAX_DEPOSIT || 50000);
@@ -76,10 +77,10 @@ async function getWeeklyDirectBusiness(userId, now = new Date()) {
   }, 0);
 
   const rounded = Number(achieved.toFixed(2));
-  const active = now >= WEEKLY_DIRECT_START_AT;
+  const active = WEEKLY_DIRECT_ENABLED;
   return {
     active,
-    startsAt: WEEKLY_DIRECT_START_AT.toISOString(),
+    startsAt: null,
     weekStart: weekStart.toISOString(),
     required: WEEKLY_DIRECT_REQUIRED,
     achieved: rounded,

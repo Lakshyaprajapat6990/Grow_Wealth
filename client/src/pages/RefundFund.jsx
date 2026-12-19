@@ -79,7 +79,7 @@ export default function RefundFund() {
         {err && <div className="alert alert-error">{err}</div>}
         {msg && <div className="alert alert-success">{msg}</div>}
 
-        {weeklyTarget && (
+        {weeklyTarget && weeklyTarget.active && (
           <div
             className="alert"
             style={{
