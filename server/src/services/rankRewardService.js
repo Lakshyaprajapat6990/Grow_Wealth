@@ -21,6 +21,16 @@ const RANK_PLAN = [
   { rank: 10, target: 50000, directTarget: 6500, reward: 3500, sharePercent: 7.0 },
 ];
 
+/** Members explicitly approved for Rank 1 at their current direct business. */
+const RANK1_APPROVED_USER_IDS = new Set(['GW9451068']);
+
+function effectiveRankDirectTarget(rankCfg, userId) {
+  if (rankCfg?.rank === 1 && RANK1_APPROVED_USER_IDS.has(String(userId || '').toUpperCase())) {
+    return 391;
+  }
+  return rankCfg?.directTarget || 0;
+}
+
 async function getDownlineIds(rootUserId) {
   const all = await User.find({ sponsorId: { $ne: null }, role: { $ne: 'admin' } })
     .select('userId sponsorId totalDeposited')
@@ -147,7 +157,7 @@ async function evaluateRanksForUser(userId) {
 
   for (const cfg of RANK_PLAN) {
     const teamHit = volume >= cfg.target;
-    const directHit = directVolume >= (cfg.directTarget || 0);
+    const directHit = directVolume >= effectiveRankDirectTarget(cfg, userId);
     if (teamHit && directHit && !claimed.has(cfg.rank)) {
       const result = await creditRankReward(user, cfg, volume, directVolume);
       if (result) {
@@ -161,7 +171,7 @@ async function evaluateRanksForUser(userId) {
   let activeRank = 0;
   for (const cfg of RANK_PLAN) {
     const teamHit = volume >= cfg.target;
-    const directHit = directVolume >= (cfg.directTarget || 0);
+    const directHit = directVolume >= effectiveRankDirectTarget(cfg, userId);
     if (teamHit && directHit && claimed.has(cfg.rank)) {
       activeRank = Math.max(activeRank, cfg.rank);
     }
@@ -214,23 +224,25 @@ async function getRankStatus(userId) {
   const currentRank = user.currentRank || 0;
 
   const ranks = RANK_PLAN.map((r) => {
+    const reqDirect = effectiveRankDirectTarget(r, userId);
     const teamHit = volume >= r.target;
-    const directHit = directVolume >= (r.directTarget || 0);
+    const directHit = directVolume >= reqDirect;
     // Strict Option 2: rank is only active/paid if directHit is satisfied
     const paid = claimed.includes(r.rank) && directHit;
     const unlocked = teamHit && directHit;
     const pendingDirect = teamHit && !directHit;
     return {
       ...r,
+      directTarget: reqDirect,
       unlocked,
       paid,
       teamHit,
       directHit,
       pendingDirect,
-      directRemaining: Math.max(0, Number(((r.directTarget || 0) - directVolume).toFixed(2))),
+      directRemaining: Math.max(0, Number((reqDirect - directVolume).toFixed(2))),
       progressPercent: Math.min(100, Number(((volume / r.target) * 100).toFixed(2))),
-      directProgressPercent: r.directTarget
-        ? Math.min(100, Number(((directVolume / r.directTarget) * 100).toFixed(2)))
+      directProgressPercent: reqDirect
+        ? Math.min(100, Number(((directVolume / reqDirect) * 100).toFixed(2)))
         : 100,
     };
   });
