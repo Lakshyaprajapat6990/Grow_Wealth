@@ -13,7 +13,10 @@ const SALARY_DISABLED_USER_IDS = new Set([]);
 const SALARY_TIER2_DIRECT_EXEMPT_USER_IDS = new Set(['GW1724701']);
 
 /** Members explicitly approved for Tier 1 ($6/day) at their current direct business. */
-const SALARY_TIER1_APPROVED_USER_IDS = new Set(['GW9451068']);
+const SALARY_TIER1_APPROVED_DIRECT_FLOOR = new Map([
+  ['GW9451068', 391],
+  ['GW3213199', 360],
+]);
 
 function isSalaryDisabled(userId) {
   return SALARY_DISABLED_USER_IDS.has(String(userId || '').toUpperCase());
@@ -21,8 +24,8 @@ function isSalaryDisabled(userId) {
 
 function effectiveDirectTarget(tierCfg, userId) {
   const uid = String(userId || '').toUpperCase();
-  if (tierCfg?.tier === 1 && SALARY_TIER1_APPROVED_USER_IDS.has(uid)) {
-    return 391;
+  if (tierCfg?.tier === 1 && SALARY_TIER1_APPROVED_DIRECT_FLOOR.has(uid)) {
+    return SALARY_TIER1_APPROVED_DIRECT_FLOOR.get(uid);
   }
   if (tierCfg?.tier === 2 && SALARY_TIER2_DIRECT_EXEMPT_USER_IDS.has(uid)) {
     return DIRECT_SALARY_REQUIRED;
